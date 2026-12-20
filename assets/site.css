@@ -372,3 +372,20 @@ html[lang=ar] .ph h1{line-height:1.35}
   .ph .wrap{padding-top:36px;padding-bottom:44px}
   .ph p{font-size:16.5px}
 }
+
+.pgrid{align-items:stretch}
+.prod{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.prod .pimg{background:linear-gradient(180deg,#F3F8FD,#E9F2FB);border-bottom:1px solid var(--line);padding:14px 18px 6px}
+.prod .pimg svg{width:100%;height:150px;display:block}
+.prod .pref{display:inline-block;margin:18px 22px 0;font-size:12.5px;font-weight:600;letter-spacing:.04em;color:var(--teal-d);background:var(--teal-l);border-radius:20px;padding:3px 10px;align-self:flex-start}
+.prod h3{font-size:18px;margin:10px 22px 6px}
+.prod .pd{color:var(--muted);font-size:15px;margin:0 22px 12px}
+.prod .ps{margin:0 22px 16px;padding:0;list-style:none;font-size:14.5px;color:var(--body)}
+.prod .ps li{position:relative;padding:5px 0 5px 18px;border-top:1px dashed var(--line)}
+.prod .ps li:before{content:"";position:absolute;left:2px;top:13px;width:7px;height:7px;border-radius:50%;background:var(--teal)}
+[dir=rtl] .prod .ps li{padding:5px 18px 5px 0}
+[dir=rtl] .prod .ps li:before{left:auto;right:2px}
+.prod .go{margin:auto 22px 22px}
+.prod .go{font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px;color:var(--blue)}
+.prod .go:after{content:"\2192"}
+[dir=rtl] .prod .go:after{content:"\2190"}

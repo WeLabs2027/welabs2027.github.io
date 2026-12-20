@@ -46,6 +46,8 @@ var CONFIG = {
     try {
       var ty = new URL(location.href).searchParams.get('type');
       if (ty && form.type.querySelector('option[value="' + ty.replace(/[^a-z]/g, '') + '"]')) form.type.value = ty;
+      var it = new URL(location.href).searchParams.get('item');
+      if (it && form.ref) form.ref.value = it.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20);
     } catch (e) {}
     var show = function (kind, text, extra) {
       notice.className = 'notice ' + kind;
