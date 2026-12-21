@@ -4,8 +4,26 @@ var CONFIG = {
   phone: "",          // e.g. "+966 5X XXX XXXX"
   cr: "",             // Commercial Registration number
   vat: "",            // VAT registration number
-  formEndpoint: ""    // optional form service URL; empty = visitor's email app
+  formEndpoint: "",   // optional form service URL (Formspree or Google Apps Script)
+  web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722" // Web3Forms access key: requests are sent directly, no email app needed
 };
+/* Sends a request directly when a form service is set. Returns a Promise, or null when none is set. */
+function welabsSend(subject, fields) {
+  if (CONFIG.web3formsKey) {
+    var d = {access_key: CONFIG.web3formsKey, subject: subject, from_name: 'WELABS website'};
+    for (var k in fields) d[k] = fields[k];
+    return fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: JSON.stringify(d)})
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok || j.success === false) throw new Error(j.message || r.status); }); });
+  }
+  if (CONFIG.formEndpoint) {
+    var p = {_subject: subject}; for (var k2 in fields) p[k2] = fields[k2];
+    var gs = /script\.google\.com/.test(CONFIG.formEndpoint);
+    return fetch(CONFIG.formEndpoint, gs ? {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(p)}
+                                      : {method: 'POST', headers: {'Accept': 'application/json', 'Content-Type': 'application/json'}, body: JSON.stringify(p)})
+      .then(function (r) { if (!gs && !r.ok) throw new Error(r.status); });
+  }
+  return null;
+}
 
 (function () {
   var MSG = {
@@ -63,10 +81,11 @@ var CONFIG = {
       var typeText = form.type.options[form.type.selectedIndex].text;
       var body = ['Request type: ' + typeText, 'Name: ' + v('name'), 'Organisation: ' + v('org'), 'Email: ' + v('email'), 'Phone: ' + v('phone'), 'City: ' + v('city'), 'Instrument / item codes: ' + v('ref'), 'Language: ' + t('lang'), '', 'Details:', v('message')].join('\n');
       var subject = t('subj') + ' – ' + typeText + ' – ' + v('org');
-      if (CONFIG.formEndpoint) {
-        fetch(CONFIG.formEndpoint, {method: 'POST', headers: {'Accept': 'application/json', 'Content-Type': 'application/json'}, body: JSON.stringify({_subject: subject, type: typeText, name: v('name'), organisation: v('org'), email: v('email'), phone: v('phone'), city: v('city'), reference: v('ref'), message: v('message'), language: t('lang')})})
-          .then(function (r) { if (!r.ok) throw new Error(r.status); form.reset(); show('ok', t('sent')); })
-          .catch(function () { show('err', t('fail')); });
+      var btn = form.querySelector('button[type=submit]');
+      var sending = welabsSend(subject, {request_type: typeText, name: v('name'), organisation: v('org'), email: v('email'), replyto: v('email'), phone: v('phone'), city: v('city'), reference: v('ref'), message: v('message'), language: t('lang')});
+      if (sending) {
+        btn.disabled = true;
+        sending.then(function () { form.reset(); show('ok', t('sent')); }).catch(function () { show('err', t('fail'), subject + '\n\n' + body); }).then(function () { btn.disabled = false; });
         return;
       }
       if (!CONFIG.email) { show('err', t('noEmail'), subject + '\n\n' + body); return; }
@@ -81,4 +100,154 @@ var CONFIG = {
     var io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }); }, {rootMargin: '0px 0px -8% 0px'});
     rvs.forEach(function (el) { io.observe(el); });
   } else rvs.forEach(function (el) { el.classList.add('in'); });
+})();
+
+/* ===== Quote list, catalogue, PWA ===== */
+(function () {
+  var lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+  var M = {en: {add: 'Add to quote list', addS: 'Add', added: 'Added ✓', res: 'products', req: 'Please add at least one item and fill in your name, organisation and a valid email.', opened: 'Your email app should now open with your list. Please press Send there. If nothing opened, copy the text below and email it to ', subj: 'WELABS quotation request', rm: 'Remove', sending: 'Sending your request…', sent: 'Thank you. Your quotation request has been sent. Our team will reply by email.', fail: 'Sorry, the request could not be sent. Please try again, or email the text below to welabs.ksa@outlook.com.'},
+           ar: {add: 'أضف إلى قائمة عرض السعر', addS: 'أضف', added: 'تمت الإضافة ✓', res: 'منتج', req: 'يرجى إضافة صنف واحد على الأقل وتعبئة الاسم والجهة وبريد إلكتروني صحيح.', opened: 'سيُفتح تطبيق البريد لديك وفيه قائمتك. يرجى الضغط على إرسال هناك. إن لم يُفتح، انسخ النص أدناه وأرسله إلى ', subj: 'طلب عرض سعر من موقع وي لابز', rm: 'إزالة', sending: 'جارٍ إرسال طلبك…', sent: 'شكراً لك. تم إرسال طلب عرض السعر وسيرد فريقنا عبر البريد الإلكتروني.', fail: 'عذراً، تعذّر إرسال الطلب. يرجى المحاولة مرة أخرى أو إرسال النص أدناه إلى welabs.ksa@outlook.com.'}}[lang];
+  var KEY = 'welabs_quote';
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
+  function save(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) {} badge(); }
+  function badge() {
+    var n = load().reduce(function (a, x) { return a + 1; }, 0);
+    document.querySelectorAll('[data-qcount]').forEach(function (el) { el.textContent = n; el.hidden = !n; });
+  }
+  function add(id, q, n, c) {
+    var l = load(), f = l.filter(function (x) { return x.id === id; })[0];
+    if (f) f.q = Math.min(9999, f.q + q); else l.push(n ? {id: id, q: q, n: n, c: c || ''} : {id: id, q: q});
+    save(l);
+  }
+  badge();
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.addq');
+    if (!b) return;
+    var q = 1, qs = b.getAttribute('data-qty');
+    if (qs) { var inp = document.querySelector(qs); q = Math.max(1, parseInt(inp && inp.value, 10) || 1); }
+    add(b.getAttribute('data-id'), q, b.getAttribute('data-name'), b.getAttribute('data-group'));
+    var sp = b.querySelector('span'); b.classList.add('done'); sp.textContent = M.added;
+    setTimeout(function () { b.classList.remove('done'); sp.textContent = b.getAttribute('data-short') ? M.addS : M.add; }, 1600);
+  });
+
+  // catalogue filter + search
+  var list = document.getElementById('plist');
+  if (list) {
+    var cards = [].slice.call(list.querySelectorAll('.pcard'));
+    var params = new URL(location.href).searchParams;
+    var cat = params.get('cat') || '', qInput = document.querySelector('.ph .psearch input');
+    if (qInput) qInput.value = params.get('q') || '';
+    var apply = function () {
+      var words = (qInput ? qInput.value : '').toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+      cards.forEach(function (c) {
+        var ok = (!cat || c.getAttribute('data-cat') === cat) && words.every(function (w) { return c.getAttribute('data-text').indexOf(w) > -1; });
+        c.hidden = !ok; if (ok) n++;
+      });
+      document.getElementById('rcount').textContent = n + ' ' + M.res;
+      document.getElementById('pempty').hidden = n > 0;
+      document.querySelectorAll('#chips .chip, #side button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-cat') === cat); });
+      var u = new URL(location.href); cat ? u.searchParams.set('cat', cat) : u.searchParams.delete('cat');
+      qInput && qInput.value ? u.searchParams.set('q', qInput.value) : u.searchParams.delete('q');
+      history.replaceState(null, '', u);
+    };
+    document.querySelectorAll('#chips .chip, #side button').forEach(function (b) {
+      b.addEventListener('click', function () { cat = b.getAttribute('data-cat'); apply(); });
+    });
+    if (qInput) {
+      qInput.addEventListener('input', apply);
+      qInput.form.addEventListener('submit', function (e) { e.preventDefault(); apply(); });
+    }
+    apply();
+  }
+
+  // quote list page
+  var ql = document.getElementById('qList');
+  if (ql) {
+    var data = JSON.parse(document.getElementById('catData').textContent);
+    var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+    var render = function () {
+      var l = load().filter(function (x) { return data[x.id] || x.n; });
+      ql.innerHTML = l.map(function (x) {
+        var d = data[x.id] || {n: x.n, c: x.c, u: 'reference-materials/?q=' + encodeURIComponent(x.id)};
+        return '<li data-id="' + x.id + '"><div><a href="../products/' + d.u + '">' + esc(d.n) + '</a><small><span dir="ltr">' + x.id + '</span> · ' + esc(d.c) + '</small></div>' +
+          '<div class="st"><button type="button" data-d="-1" aria-label="-">−</button><input type="number" min="1" max="9999" value="' + x.q + '" aria-label="Qty"><button type="button" data-d="1" aria-label="+">+</button></div>' +
+          '<button type="button" class="rm" aria-label="' + M.rm + '">×</button></li>';
+      }).join('');
+      document.getElementById('qEmpty').hidden = l.length > 0;
+      document.getElementById('qCount').textContent = l.length ? '(' + l.length + ')' : '';
+      document.getElementById('qClear').hidden = !l.length;
+    };
+    var setQ = function (id, q) { var l = load(); l.forEach(function (x) { if (x.id === id) x.q = Math.max(1, Math.min(9999, q || 1)); }); save(l); };
+    ql.addEventListener('click', function (e) {
+      var li = e.target.closest('li'); if (!li) return; var id = li.getAttribute('data-id');
+      if (e.target.classList.contains('rm')) { save(load().filter(function (x) { return x.id !== id; })); render(); }
+      var d = e.target.getAttribute('data-d');
+      if (d) { var inp = li.querySelector('input'); inp.value = Math.max(1, (parseInt(inp.value, 10) || 1) + +d); setQ(id, +inp.value); }
+    });
+    ql.addEventListener('change', function (e) { var li = e.target.closest('li'); if (li && e.target.tagName === 'INPUT') setQ(li.getAttribute('data-id'), parseInt(e.target.value, 10)); });
+    document.getElementById('qClear').addEventListener('click', function () { save([]); render(); });
+    render();
+    var qf = document.getElementById('qForm'), qn = document.getElementById('qNotice');
+    qf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (qf.website.value) return;
+      var v = function (n) { return qf[n].value.trim(); };
+      var l = load().filter(function (x) { return data[x.id] || x.n; });
+      if ((!l.length && !v('more')) || !v('name') || !v('org') || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email'))) { qn.className = 'notice err'; qn.textContent = M.req; return; }
+      var lines = l.map(function (x, i) { return (i + 1) + '. ' + x.id + ' – ' + (data[x.id] ? data[x.id].n : x.n) + ' – Qty ' + x.q; });
+      var body = ['Quotation request (no prices shown on website)', '', 'Items:'].concat(lines, ['', 'Other items / notes: ' + v('more'), '', 'Name: ' + v('name'), 'Organisation: ' + v('org'), 'Email: ' + v('email'), 'Mobile: ' + v('phone'), 'City: ' + v('city'), 'Urgency: ' + v('urg')]).join('\n');
+      var subject = M.subj + ' – ' + v('org');
+      var showText = function (cls, msg) { qn.className = 'notice ' + cls; qn.textContent = msg; var pre = document.createElement('pre'); pre.style.cssText = 'white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;background:#fff;border:1px solid #CBD7E5;border-radius:8px;padding:10px;margin:10px 0 0;direction:ltr;text-align:left'; pre.textContent = body; qn.appendChild(pre); };
+      var sending = welabsSend(subject, {request_type: 'Quotation (quote list)', items: lines.join('\n'), other_items: v('more'), name: v('name'), organisation: v('org'), email: v('email'), replyto: v('email'), phone: v('phone'), city: v('city'), urgency: v('urg'), language: lang});
+      var btn = qf.querySelector('button[type=submit]');
+      if (sending) {
+        btn.disabled = true; qn.className = 'notice'; qn.textContent = M.sending;
+        sending.then(function () { save([]); render(); qf.reset(); qn.className = 'notice ok'; qn.textContent = M.sent; })
+          .catch(function () { showText('err', M.fail); }).then(function () { btn.disabled = false; });
+        return;
+      }
+      var to = CONFIG.email || '';
+      location.href = 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      showText('ok', M.opened + to + '.');
+    });
+  }
+
+  // reference materials finder
+  var rl = document.getElementById('rfList');
+  if (rl && window.RF_URL) {
+    var all = [], g = '', shown = 60, rq = document.getElementById('rfQ');
+    var e2 = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+    var p0 = new URL(location.href).searchParams; if (rq) rq.value = p0.get('q') || '';
+    var match = [];
+    var draw = function () {
+      rl.innerHTML = match.slice(0, shown).map(function (r) {
+        return '<div class="rfrow"><span class="c">' + r[0] + '</span><span class="n">' + e2(r[1]) + (r[4] ? '<b class="crm">CRM</b>' : '') + '<small>' + e2(RF_GROUPS[r[2]]) + '</small></span><span class="z">' + e2(r[3] || '') + '</span>' +
+          '<button type="button" class="btn pri sm addq" data-id="' + r[0] + '" data-name="' + e2(r[1]) + '" data-group="' + e2(RF_GROUPS[r[2]]) + '" data-short="1"><svg><use href="#i-plusq"/></svg><span>' + M.addS + '</span></button></div>';
+      }).join('');
+      document.getElementById('rfCount').textContent = match.length.toLocaleString() + ' ' + M.res;
+      document.getElementById('rfMore').hidden = match.length <= shown;
+      document.getElementById('rfEmpty').hidden = match.length > 0;
+    };
+    var run = function () {
+      var w = (rq.value || '').toLowerCase().split(/\s+/).filter(Boolean);
+      match = all.filter(function (r) { return (g === '' || String(r[2]) === g) && w.every(function (x) { return r[5].indexOf(x) > -1; }); });
+      shown = 60; draw();
+      document.querySelectorAll('#rfChips .chip').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-g') === g); });
+    };
+    fetch(RF_URL).then(function (r) { return r.json(); }).then(function (d) { all = d.map(function (r) { r[5] = (r[0] + ' ' + r[1] + ' ' + r[3]).toLowerCase(); return r; }); run(); });
+    rq.addEventListener('input', function () { clearTimeout(rq._t); rq._t = setTimeout(run, 150); });
+    document.getElementById('rfForm').addEventListener('submit', function (e) { e.preventDefault(); run(); });
+    document.querySelectorAll('#rfChips .chip').forEach(function (b) { b.addEventListener('click', function () { g = b.getAttribute('data-g'); run(); }); });
+    document.getElementById('rfMore').addEventListener('click', function () { shown += 60; draw(); });
+  }
+
+  // PWA: service worker + install button
+  var root = document.querySelector('link[rel=manifest]');
+  if ('serviceWorker' in navigator && root && location.protocol === 'https:') {
+    navigator.serviceWorker.register(new URL('sw.js', root.href).href).catch(function () {});
+  }
+  var deferred = null, ib = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (ib) ib.hidden = false; });
+  if (ib) ib.addEventListener('click', function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.then(function () { deferred = null; ib.hidden = true; }); });
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) { var im = document.getElementById('installedMsg'); if (im) im.hidden = false; }
 })();

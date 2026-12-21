@@ -11,6 +11,11 @@
 <link rel="alternate" hreflang="en" href="../../en/about/">
 <link rel="alternate" hreflang="ar" href="../../ar/about/">
 <link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WELABS">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../assets/site.css">
@@ -41,9 +46,15 @@
 <symbol id="i-wheat" viewBox="0 0 24 24"><path d="M12 21V8M12 12c-3 0-5-2-5-5 3 0 5 2 5 5zm0 0c3 0 5-2 5-5-3 0-5 2-5 5zm0 5c-3 0-5-2-5-5 3 0 5 2 5 5zm0 0c3 0 5-2 5-5-3 0-5 2-5 5z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"></path></symbol>
 <symbol id="i-grad" viewBox="0 0 24 24"><path d="M2.5 9L12 4.5 21.5 9 12 13.5z M6.5 11v5c2.8 2.4 8.2 2.4 11 0v-5" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"></path></symbol>
 </svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-plusq" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
 <div class="topbar"><div class="wrap">
 <span class="loc"><svg><use href="#i-pin"/></svg><span data-i18n="v_loc">Riyadh, Kingdom of Saudi Arabia</span></span><span id="tbEmail"></span>
-<span class="end"><a class="lang" href="../../ar/about/" hreflang="ar" lang="ar">العربية</a></span></div></div>
+<span class="end"><a class="tbapp" href="../../en/app/" data-i18n="tb_app">Get the app</a><a class="lang" href="../../ar/about/" hreflang="ar" lang="ar">العربية</a></span></div></div>
 <header class="hd"><div class="wrap">
 <a class="brand" href="../../en/" aria-label="WELABS"><img src="../../assets/emblem.png" alt="WELABS emblem" width="42" height="45"><div><div class="wm">WE<span>LABS</span></div><small data-i18n="descriptor">Laboratory Consumables &amp; Instrument Maintenance</small></div></a>
 <nav class="main" id="nav" aria-label="Main">
@@ -53,12 +64,14 @@
 <a href="../../en/business-lines/instrument-maintenance/"><i><svg><use href="#i-wrench"/></svg></i><span><b data-i18n="go_mnt">Instrument maintenance</b><small data-i18n="m2d">Installation, PPM and repair</small></span></a>
 <a href="../../en/business-lines/equipment-supply/"><i><svg><use href="#i-box"/></svg></i><span><b data-i18n="go_eq">Equipment supply</b><small data-i18n="m3d">Sourcing, installation and after-sales</small></span></a>
 </div></div>
+<a href="../../en/products/" class="" data-i18n="n_prod">Products</a>
+<a href="../../en/business-lines/instrument-maintenance/#services" data-i18n="n_srv">Services</a>
 <a href="../../en/about/" class="on" data-i18n="n4">About</a>
 <a href="../../en/suppliers/" class="" data-i18n="n5">Suppliers</a>
-<a href="../../en/downloads/" class="" data-i18n="n_dl">Downloads</a>
 <a href="../../en/contact/" class="" data-i18n="n6">Contact</a>
 </nav>
-<a class="btn pri sm" href="../../en/contact/?type=quote" data-i18n="cta_quote">Request a quote</a>
+<a class="qbtn" href="../../en/quote/" aria-label="Quote list"><svg><use href="#i-clip"/></svg><span class="qn" data-qcount hidden>0</span></a>
+<a class="btn pri sm hq" href="../../en/contact/?type=quote" data-i18n="cta_quote">Request a quote</a>
 <button class="menu" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 </div></header><main id="main"><div class="ph"><div class="wrap"><div><nav class="crumbs" aria-label="Breadcrumb"><a href="../../en/" data-i18n="home">Home</a><span class="sep">/</span><span data-i18n="ph_ab_t">About WELABS</span></nav>
 <h1 data-i18n="ph_ab_t">About WELABS</h1><p data-i18n="ph_ab_p">A specialist partner for laboratory consumables and instrument maintenance, based in Riyadh.</p></div></div></div><section class="s" id="about">
@@ -111,9 +124,15 @@
 <div><div class="fb"><img src="../../assets/emblem_on_dark.png" alt="" width="44"><span class="wm">WE<span>LABS</span></span></div>
 <p data-i18n="ft_tag">Precision Supplies &amp; Reliable Maintenance</p><p style="margin-top:6px">وي لابز للمستهلكات المخبرية وصيانة الأجهزة</p></div>
 <div><h4 data-i18n="bl">Business lines</h4><ul><li><a href="../../en/business-lines/laboratory-consumables/" data-i18n="go_cons">Laboratory consumables</a></li><li><a href="../../en/business-lines/instrument-maintenance/" data-i18n="go_mnt">Instrument maintenance</a></li><li><a href="../../en/business-lines/equipment-supply/" data-i18n="go_eq">Equipment supply</a></li></ul></div>
-<div><h4 data-i18n="ft_c">Company</h4><ul><li><a href="../../en/about/" data-i18n="n4">About</a></li><li><a href="../../en/suppliers/" data-i18n="n5">Suppliers</a></li><li><a href="../../en/downloads/" data-i18n="n_dl">Downloads</a></li><li><a href="../../en/contact/#faq" data-i18n="fq_h">Frequently asked questions</a></li></ul></div>
+<div><h4 data-i18n="ft_c">Company</h4><ul><li><a href="../../en/about/" data-i18n="n4">About</a></li><li><a href="../../en/suppliers/" data-i18n="n5">Suppliers</a></li><li><a href="../../en/products/" data-i18n="n_prod">Products</a></li><li><a href="../../en/downloads/" data-i18n="n_dl">Downloads</a></li><li><a href="../../en/app/" data-i18n="n_app">Mobile app</a></li><li><a href="../../en/contact/#faq" data-i18n="fq_h">Frequently asked questions</a></li></ul></div>
 <div><h4 data-i18n="n6">Contact</h4><ul><li data-i18n="v_loc">Riyadh, Kingdom of Saudi Arabia</li><li id="fEmail"></li><li><a href="../../en/contact/?type=quote" data-i18n="cta_quote">Request a quote</a></li></ul></div>
-</div><div class="legal"><span>© <span id="yr">2026</span> WELABS. <span data-i18n="rights">All rights reserved.</span></span><span id="fLegal"></span></div></div></footer>
+</div><div class="legal"><span>© <span id="yr">2026</span> WELABS. <span data-i18n="rights">All rights reserved.</span></span><span id="fLegal"></span></div></div></footer><nav class="tabbar" aria-label="App">
+<a href="../../en/" class=""><svg><use href="#i-home"/></svg><span data-i18n="t_home">Home</span></a>
+<a href="../../en/products/" class=""><svg><use href="#i-search"/></svg><span data-i18n="t_prod">Products</span></a>
+<a href="../../en/quote/" class=""><svg><use href="#i-clip"/></svg><span data-i18n="t_q">Quote</span><i class="qn" data-qcount hidden>0</i></a>
+<a href="../../en/business-lines/instrument-maintenance/" class=""><svg><use href="#i-wrench"/></svg><span data-i18n="t_srv">Service</span></a>
+<a href="../../en/contact/" class=""><svg><use href="#i-mail"/></svg><span data-i18n="t_ct">Contact</span></a>
+</nav>
 <script src="../../assets/site.js"></script>
 </body>
 </html>

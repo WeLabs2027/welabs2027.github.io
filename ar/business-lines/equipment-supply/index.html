@@ -11,6 +11,11 @@
 <link rel="alternate" hreflang="en" href="../../../en/business-lines/equipment-supply/">
 <link rel="alternate" hreflang="ar" href="../../../ar/business-lines/equipment-supply/">
 <link rel="icon" type="image/png" href="../../../assets/favicon.png">
+<link rel="manifest" href="../../../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../../assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WELABS">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../assets/site.css">
@@ -41,9 +46,15 @@
 <symbol id="i-wheat" viewBox="0 0 24 24"><path d="M12 21V8M12 12c-3 0-5-2-5-5 3 0 5 2 5 5zm0 0c3 0 5-2 5-5-3 0-5 2-5 5zm0 5c-3 0-5-2-5-5 3 0 5 2 5 5zm0 0c3 0 5-2 5-5-3 0-5 2-5 5z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"></path></symbol>
 <symbol id="i-grad" viewBox="0 0 24 24"><path d="M2.5 9L12 4.5 21.5 9 12 13.5z M6.5 11v5c2.8 2.4 8.2 2.4 11 0v-5" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"></path></symbol>
 </svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-plusq" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
 <div class="topbar"><div class="wrap">
 <span class="loc"><svg><use href="#i-pin"></use></svg><span data-i18n="v_loc">الرياض، المملكة العربية السعودية</span></span><span id="tbEmail"></span>
-<span class="end"><a class="lang" href="../../../en/business-lines/equipment-supply/" hreflang="en" lang="en">English</a></span></div></div>
+<span class="end"><a class="tbapp" data-i18n="tb_app" href="../../../ar/app/">حمّل التطبيق</a><a class="lang" href="../../../en/business-lines/equipment-supply/" hreflang="en" lang="en">English</a></span></div></div>
 <header class="hd"><div class="wrap">
 <a aria-label="WELABS" class="brand" href="../../../ar/"><img alt="WELABS emblem" height="45" src="../../../assets/emblem.png" width="42"/><div><div class="wm">WE<span>LABS</span></div><small data-i18n="descriptor">للمستهلكات المخبرية وصيانة الأجهزة</small></div></a>
 <nav aria-label="Main" class="main" id="nav">
@@ -53,12 +64,14 @@
 <a href="../../../ar/business-lines/instrument-maintenance/"><i><svg><use href="#i-wrench"></use></svg></i><span><b data-i18n="go_mnt">صيانة الأجهزة</b><small data-i18n="m2d">التركيب والصيانة الوقائية والإصلاح</small></span></a>
 <a href="../../../ar/business-lines/equipment-supply/"><i><svg><use href="#i-box"></use></svg></i><span><b data-i18n="go_eq">توريد الأجهزة</b><small data-i18n="m3d">التوريد والتركيب وما بعد البيع</small></span></a>
 </div></div>
+<a class="" data-i18n="n_prod" href="../../../ar/products/">المنتجات</a>
+<a data-i18n="n_srv" href="../../../ar/business-lines/instrument-maintenance/#services">الخدمات</a>
 <a class="" data-i18n="n4" href="../../../ar/about/">من نحن</a>
 <a class="" data-i18n="n5" href="../../../ar/suppliers/">الموردون</a>
-<a class="" data-i18n="n_dl" href="../../../ar/downloads/">التنزيلات</a>
 <a class="" data-i18n="n6" href="../../../ar/contact/">تواصل معنا</a>
 </nav>
-<a class="btn pri sm" data-i18n="cta_quote" href="../../../ar/contact/?type=quote">اطلب عرض سعر</a>
+<a aria-label="Quote list" class="qbtn" href="../../../ar/quote/"><svg><use href="#i-clip"></use></svg><span class="qn" data-qcount="" hidden="">0</span></a>
+<a class="btn pri sm hq" data-i18n="cta_quote" href="../../../ar/contact/?type=quote">اطلب عرض سعر</a>
 <button aria-controls="nav" aria-expanded="false" aria-label="Menu" class="menu" id="menuBtn" type="button"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path></svg></button>
 </div></header><main id="main"><div class="ph"><div class="wrap"><div><nav aria-label="Breadcrumb" class="crumbs"><a data-i18n="home" href="../../../ar/">الرئيسية</a><span class="sep">/</span><span data-i18n="bl">مجالات العمل</span><span class="sep">/</span><span data-i18n="ph_eq_t">توريد الأجهزة الطبية والمخبرية</span></nav>
 <h1 data-i18n="ph_eq_t">توريد الأجهزة الطبية والمخبرية</h1><p data-i18n="ph_eq_p">نورّد الأجهزة الطبية والمخبرية عبر المصنّعين والموزعين المعتمدين، مع التركيب والتشغيل وخدمات ما بعد البيع محلياً.</p><div class="ctas"><a class="btn pri" data-i18n="s3_cta" href="../../../ar/contact/?type=equipment">اطلب عرض سعر للأجهزة</a></div></div><div class="pic"><svg aria-hidden="true" viewBox="0 0 160 110"><rect fill="#fff" height="62" rx="6" stroke="#0B2E58" stroke-width="2.5" width="92" x="22" y="18"></rect><rect fill="#EEF4FB" height="46" rx="3" width="76" x="30" y="26"></rect><path d="M34 52h14l5-12 8 22 6-14 4 4h31" fill="none" stroke="#1E63C0" stroke-linejoin="round" stroke-width="2.5"></path><rect fill="#0B2E58" height="10" width="20" x="58" y="80"></rect><rect fill="#0B2E58" height="6" rx="3" width="48" x="44" y="90"></rect><rect fill="#fff" height="46" rx="4" stroke="#0B2E58" stroke-width="2.5" width="26" x="118" y="44"></rect><rect fill="#0AA3AE" height="10" rx="2" width="16" x="123" y="50"></rect><g fill="#B8CAE0"><circle cx="126" cy="70" r="3"></circle><circle cx="136" cy="70" r="3"></circle><circle cx="126" cy="80" r="3"></circle><circle cx="136" cy="80" r="3"></circle></g></svg></div></div></div><section class="s alt" id="equipment-options"><div class="wrap">
@@ -77,9 +90,15 @@
 <div><div class="fb"><img alt="" src="../../../assets/emblem_on_dark.png" width="44"/><span class="wm">WE<span>LABS</span></span></div>
 <p data-i18n="ft_tag">دقة المورد.. وكفاءة الصيانة</p><p style="margin-top:6px">وي لابز للمستهلكات المخبرية وصيانة الأجهزة</p></div>
 <div><h4 data-i18n="bl">مجالات العمل</h4><ul><li><a data-i18n="go_cons" href="../../../ar/business-lines/laboratory-consumables/">المستهلكات المخبرية</a></li><li><a data-i18n="go_mnt" href="../../../ar/business-lines/instrument-maintenance/">صيانة الأجهزة</a></li><li><a data-i18n="go_eq" href="../../../ar/business-lines/equipment-supply/">توريد الأجهزة</a></li></ul></div>
-<div><h4 data-i18n="ft_c">الشركة</h4><ul><li><a data-i18n="n4" href="../../../ar/about/">من نحن</a></li><li><a data-i18n="n5" href="../../../ar/suppliers/">الموردون</a></li><li><a data-i18n="n_dl" href="../../../ar/downloads/">التنزيلات</a></li><li><a data-i18n="fq_h" href="../../../ar/contact/#faq">الأسئلة الشائعة</a></li></ul></div>
+<div><h4 data-i18n="ft_c">الشركة</h4><ul><li><a data-i18n="n4" href="../../../ar/about/">من نحن</a></li><li><a data-i18n="n5" href="../../../ar/suppliers/">الموردون</a></li><li><a data-i18n="n_prod" href="../../../ar/products/">المنتجات</a></li><li><a data-i18n="n_dl" href="../../../ar/downloads/">التنزيلات</a></li><li><a data-i18n="n_app" href="../../../ar/app/">تطبيق الجوال</a></li><li><a data-i18n="fq_h" href="../../../ar/contact/#faq">الأسئلة الشائعة</a></li></ul></div>
 <div><h4 data-i18n="n6">تواصل معنا</h4><ul><li data-i18n="v_loc">الرياض، المملكة العربية السعودية</li><li id="fEmail"></li><li><a data-i18n="cta_quote" href="../../../ar/contact/?type=quote">اطلب عرض سعر</a></li></ul></div>
-</div><div class="legal"><span>© <span id="yr">2026</span> WELABS. <span data-i18n="rights">جميع الحقوق محفوظة.</span></span><span id="fLegal"></span></div></div></footer>
+</div><div class="legal"><span>© <span id="yr">2026</span> WELABS. <span data-i18n="rights">جميع الحقوق محفوظة.</span></span><span id="fLegal"></span></div></div></footer><nav aria-label="App" class="tabbar">
+<a class="" href="../../../ar/"><svg><use href="#i-home"></use></svg><span data-i18n="t_home">الرئيسية</span></a>
+<a class="" href="../../../ar/products/"><svg><use href="#i-search"></use></svg><span data-i18n="t_prod">المنتجات</span></a>
+<a class="" href="../../../ar/quote/"><svg><use href="#i-clip"></use></svg><span data-i18n="t_q">عرض السعر</span><i class="qn" data-qcount="" hidden="">0</i></a>
+<a class="" href="../../../ar/business-lines/instrument-maintenance/"><svg><use href="#i-wrench"></use></svg><span data-i18n="t_srv">الصيانة</span></a>
+<a class="" href="../../../ar/contact/"><svg><use href="#i-mail"></use></svg><span data-i18n="t_ct">تواصل</span></a>
+</nav>
 <script src="../../../assets/site.js"></script>
 </body>
 </html>

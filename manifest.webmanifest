@@ -1,0 +1,42 @@
+{
+ "name": "WELABS",
+ "short_name": "WELABS",
+ "description": "Laboratory products, instrument maintenance and equipment supply in Saudi Arabia.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#FFFFFF",
+ "theme_color": "#0B2E58",
+ "icons": [
+  {
+   "src": "assets/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Products",
+   "url": "en/products/"
+  },
+  {
+   "name": "المنتجات",
+   "url": "ar/products/"
+  },
+  {
+   "name": "Quote list",
+   "url": "en/quote/"
+  }
+ ]
+}
