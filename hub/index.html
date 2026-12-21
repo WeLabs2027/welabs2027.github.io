@@ -336,7 +336,7 @@ function LiveStore() {
         if (!u) return cb(null);
         var p = HUB.partners.filter(function (x) { return x.email.toLowerCase() === (u.email || '').toLowerCase(); })[0];
         if (!p) { auth.signOut(); loginMsg('err', 'This account is not on the WELABS partners list.'); return cb(null); }
-        if (!u.emailVerified) { loginMsg('info', 'Please open the verification link we emailed to ' + u.email + ', then sign in again. <a href="#" id="resendV">Send the link again</a>'); var rv = $('resendV'); if (rv) rv.onclick = function (e) { e.preventDefault(); u.sendEmailVerification().then(function () { loginMsg('ok', 'Verification email sent.'); }); }; auth.signOut(); return cb(null); }
+        if (!u.emailVerified) { showVerify(u); return cb(null); }
         cb({email: u.email, name: p.name, verified: true});
       });
     },
@@ -344,7 +344,7 @@ function LiveStore() {
     signUp: function (e, p) {
       var ok = HUB.partners.some(function (x) { return x.email.toLowerCase() === e.toLowerCase(); });
       if (!ok) return Promise.reject(new Error('This email is not on the WELABS partners list.'));
-      return auth.createUserWithEmailAndPassword(e, p).then(function (c) { return c.user.sendEmailVerification(); }).then(function () { loginMsg('ok', 'Account created. We emailed you a verification link: open it, then sign in.'); });
+      return auth.createUserWithEmailAndPassword(e, p).then(function (c) { return c.user.sendEmailVerification().then(function () { showVerify(c.user, true); }); });
     },
     reset: function (e) { return auth.sendPasswordResetEmail(e); },
     signOut: function () { unsubs.forEach(function (u) { u(); }); unsubs = []; auth.signOut(); },
@@ -401,6 +401,15 @@ function val(col, r, k) { var v = r[k]; if (v == null || v === '') { var c = cal
 
 /* ---------- auth / login ---------- */
 var ME = null, signupMode = false;
+function showVerify(u, justSent) {
+  loginMsg('info', (justSent ? 'Account created. ' : '') + 'We sent a verification link to <b>' + esc(u.email) + '</b>. Open it (check Junk / Spam too; the sender is noreply@welabs-90a56.firebaseapp.com), then press <b>I have verified</b>.' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="vDone">I have verified</button><button class="btn sec sm" id="vResend">Send the link again</button><button class="btn sec sm" id="vOut">Use another account</button></div>');
+  $('vDone').onclick = function () {
+    u.reload().then(function () { var cu = firebase.auth().currentUser; if (!cu || !cu.emailVerified) return loginMsg('err', 'Not verified yet. Open the link in the email first, then press I have verified again. <a href="#" id="vBack">Back</a>'), ($('vBack').onclick = function (e) { e.preventDefault(); showVerify(u); }); return cu.getIdToken(true).then(function () { location.reload(); }); }).catch(function (e) { loginMsg('err', esc(e.message)); });
+  };
+  $('vResend').onclick = function () { u.sendEmailVerification().then(function () { showVerify(u, false); toast('Verification email sent again'); }, function (e) { loginMsg('err', e.code === 'auth/too-many-requests' ? 'Too many emails in a short time. Wait a few minutes, then try again.' : esc(e.message)); }); };
+  $('vOut').onclick = function () { firebase.auth().signOut(); $('lMsg').className = 'msg hidden'; };
+}
 function loginMsg(kind, html) { var m = $('lMsg'); m.className = 'msg ' + kind; m.innerHTML = html; }
 $('lToggle').onclick = function () { signupMode = !signupMode; $('lPass2w').classList.toggle('hidden', !signupMode); $('lGo').textContent = signupMode ? 'Create account' : 'Sign in'; this.textContent = signupMode ? 'Have an account? Sign in' : 'First time? Create account'; $('lPass').autocomplete = signupMode ? 'new-password' : 'current-password'; };
 $('lForgot').onclick = function () { var e = $('lEmail').value.trim(); if (!e) return loginMsg('err', 'Type your email first, then tap Forgot password.'); Store.reset(e).then(function () { loginMsg('ok', 'If this email is registered, a reset link is on its way.'); }, function (er) { loginMsg('err', esc(er.message)); }); };
