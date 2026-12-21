@@ -7,10 +7,23 @@ var CONFIG = {
   formEndpoint: "",   // optional form service URL (Formspree or Google Apps Script)
   firebase: {apiKey: "AIzaSyBjGJgLARKA-ESshIKwHe6cO3NrbcCLHl8", authDomain: "welabs-90a56.firebaseapp.com", projectId: "welabs-90a56", appId: "1:575202554288:web:6455e732e99ceaa9a32675"}, // Firebase web config (public by design)
   phoneOtp: false,    // set to true once SMS sign-in is enabled (Blaze plan) in Firebase
-  web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722" // Web3Forms access key: requests are sent directly, no email app needed
+  web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722", // Web3Forms access key: requests are sent directly, no email app needed
+  hubRequests: true // also save each website request in the partners hub (welabs2027.github.io/hub/)
 };
 /* Sends a request directly when a form service is set. Returns a Promise, or null when none is set. */
 function welabsSend(subject, fields) {
+  try {
+    if (CONFIG.firebase && CONFIG.hubRequests) {
+      var f = fields || {}, s = function (x, n) { return String(x == null ? '' : x).slice(0, n); };
+      var rec = {type: s(f.request_type || subject, 80), status: 'new', createdAt: new Date().toISOString(),
+        name: s(f.name, 200), organization: s(f.organisation, 200), email: s(f.email, 200), phone: s(f.phone, 60), city: s(f.city, 100),
+        items: s([f.items, f.other_items].filter(Boolean).join('\n'), 8000), reference: s(f.reference, 500), urgency: s(f.urgency, 100),
+        message: s(f.message, 5000), lang: s(f.language, 20), source: s(location.pathname, 300)};
+      var doc = {fields: {}}; for (var k in rec) if (rec[k] !== '') doc.fields[k] = {stringValue: rec[k]};
+      fetch('https://firestore.googleapis.com/v1/projects/' + CONFIG.firebase.projectId + '/databases/(default)/documents/requests?key=' + CONFIG.firebase.apiKey,
+        {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(doc), keepalive: true}).catch(function () {});
+    }
+  } catch (e) {}
   if (CONFIG.web3formsKey) {
     var d = {access_key: CONFIG.web3formsKey, subject: subject, from_name: 'WELABS website'};
     for (var k in fields) d[k] = fields[k];
