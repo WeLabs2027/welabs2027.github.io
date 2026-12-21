@@ -605,7 +605,7 @@ function inputFor(col, f, v, isNew) {
   var opts = f.opts; if (/Team Member|Owner|Responsible|Verified By|Processed By|Relationship Owner|Account Owner|Shared By/.test(k) && !opts) opts = teamNames();
   if (k === 'Archive Folder') opts = SOURCE_FOLDERS;
   if (opts) { var o = opts.map(String); if (v && o.indexOf(String(v)) < 0) o.unshift(String(v)); return '<select id="' + id + '"><option value=""></option>' + o.map(function (x) { return '<option' + (String(v) === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; }
-  if (f.type === 'date') return '<input type="date" id="' + id + '" value="' + esc(String(v).slice(0, 10)) + '">';
+  if (f.type === 'date') { var dv = String(v), m = dv.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) dv = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); return '<input type="date" id="' + id + '" value="' + esc(dv.slice(0, 10)) + '">'; }
   if (/Specifications|Notes|Description|Products & Services|Summary|Requirements|Brands/.test(k)) return '<textarea id="' + id + '">' + esc(v) + '</textarea>';
   return '<input type="text" id="' + id + '" value="' + esc(v) + '">';
 }
@@ -671,7 +671,7 @@ function importXlsx(file) {
       var wb = XLSX.read(rd.result, {type: 'array', cellDates: true}), plan = [];
       TABLES.forEach(function (t) {
         var col = t[0], ws = wb.Sheets[col]; if (!ws) return;
-        var aoa = XLSX.utils.sheet_to_json(ws, {header: 1, raw: false, dateNF: 'yyyy-mm-dd', defval: ''});
+        var aoa = XLSX.utils.sheet_to_json(ws, {header: 1, raw: true, defval: ''}).map(function (row) { return row.map(function (c) { if (c instanceof Date) { var d = new Date(c.getTime() + 12 * 3600e3); return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); } return c; }); });
         var hi = -1; for (var i = 0; i < Math.min(aoa.length, 10); i++) if (aoa[i][0] === idKey(col)) { hi = i; break; }
         if (hi < 0) return;
         var hdr = aoa[hi], keep = {}; fieldsOf(col).forEach(function (f) { if (!f.calc) keep[f.k] = 1; });
