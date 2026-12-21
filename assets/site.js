@@ -173,7 +173,7 @@ function welabsSend(subject, fields) {
     var render = function () {
       var l = load().filter(function (x) { return data[x.id] || x.n; });
       ql.innerHTML = l.map(function (x) {
-        var d = data[x.id] || {n: x.n, c: x.c, u: 'reference-materials/?q=' + encodeURIComponent(x.id)};
+        var d = data[x.id] || {n: x.n, c: x.c, u: 'reference-materials/'};
         return '<li data-id="' + x.id + '"><div><a href="../products/' + d.u + '">' + esc(d.n) + '</a><small><span dir="ltr">' + x.id + '</span> · ' + esc(d.c) + '</small></div>' +
           '<div class="st"><button type="button" data-d="-1" aria-label="-">−</button><input type="number" min="1" max="9999" value="' + x.q + '" aria-label="Qty"><button type="button" data-d="1" aria-label="+">+</button></div>' +
           '<button type="button" class="rm" aria-label="' + M.rm + '">×</button></li>';
@@ -218,34 +218,16 @@ function welabsSend(subject, fields) {
     });
   }
 
-  // reference materials finder
-  var rl = document.getElementById('rfList');
-  if (rl && window.RF_URL) {
-    var all = [], g = '', shown = 60, rq = document.getElementById('rfQ');
-    var e2 = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
-    var p0 = new URL(location.href).searchParams; if (rq) rq.value = p0.get('q') || '';
-    var match = [];
-    var draw = function () {
-      rl.innerHTML = match.slice(0, shown).map(function (r) {
-        return '<div class="rfrow"><span class="c">' + r[0] + '</span><span class="n">' + e2(r[1]) + (r[4] ? '<b class="crm">CRM</b>' : '') + '<small>' + e2(RF_GROUPS[r[2]]) + '</small></span><span class="z">' + e2(r[3] || '') + '</span>' +
-          '<button type="button" class="btn pri sm addq" data-id="' + r[0] + '" data-name="' + e2(r[1]) + '" data-group="' + e2(RF_GROUPS[r[2]]) + '" data-short="1"><svg><use href="#i-plusq"/></svg><span>' + M.addS + '</span></button></div>';
-      }).join('');
-      document.getElementById('rfCount').textContent = match.length.toLocaleString() + ' ' + M.res;
-      document.getElementById('rfMore').hidden = match.length <= shown;
-      document.getElementById('rfEmpty').hidden = match.length > 0;
-    };
-    var run = function () {
-      var w = (rq.value || '').toLowerCase().split(/\s+/).filter(Boolean);
-      match = all.filter(function (r) { return (g === '' || String(r[2]) === g) && w.every(function (x) { return r[5].indexOf(x) > -1; }); });
-      shown = 60; draw();
-      document.querySelectorAll('#rfChips .chip').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-g') === g); });
-    };
-    fetch(RF_URL).then(function (r) { return r.json(); }).then(function (d) { all = d.map(function (r) { r[5] = (r[0] + ' ' + r[1] + ' ' + r[3]).toLowerCase(); return r; }); run(); });
-    rq.addEventListener('input', function () { clearTimeout(rq._t); rq._t = setTimeout(run, 150); });
-    document.getElementById('rfForm').addEventListener('submit', function (e) { e.preventDefault(); run(); });
-    document.querySelectorAll('#rfChips .chip').forEach(function (b) { b.addEventListener('click', function () { g = b.getAttribute('data-g'); run(); }); });
-    document.getElementById('rfMore').addEventListener('click', function () { shown += 60; draw(); });
-  }
+  // reference materials request -> quote list line
+  var rmf = document.getElementById('rmForm');
+  if (rmf) rmf.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = function (id) { return document.getElementById(id).value.trim(); }, msg = document.getElementById('rmMsg');
+    if (!v('rm_a')) { msg.className = 'authmsg err'; msg.textContent = lang === 'ar' ? 'يرجى إدخال اسم المادة.' : 'Please enter the analyte or product name.'; return; }
+    var name = [v('rm_a'), v('rm_m'), v('rm_c'), v('rm_g')].filter(Boolean).join(' – ');
+    add('WL-RM-REQ-' + Date.now().toString(36).toUpperCase(), Math.max(1, parseInt(v('rm_q'), 10) || 1), name, lang === 'ar' ? 'مواد مرجعية حسب الطلب' : 'Reference material request');
+    rmf.reset(); msg.className = 'authmsg ok'; msg.textContent = M.added + (lang === 'ar' ? ' – يمكنك إضافة مادة أخرى أو فتح قائمة عرض السعر.' : ' – add another or open your quote list.');
+  });
 
   // PWA: service worker + install button
   var root = document.querySelector('link[rel=manifest]');

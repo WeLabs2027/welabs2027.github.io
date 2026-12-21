@@ -563,6 +563,11 @@ html.fs2 .pcard p,html.fs2 .ps li,html.fs2 .svc li,html.fs3 .pcard p,html.fs3 .p
 @media (max-width:1024px){.accgrid{grid-template-columns:1fr}}
 @media (max-width:760px){.pcard p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}.acc-b{display:none}.chips{position:sticky;top:64px;z-index:20;background:var(--bg);padding:8px 0}}
 
+.fg2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rmform select{width:100%;border:1px solid var(--line);border-radius:10px;padding:13px 12px;font:15px var(--font);background:#FAFCFE}
+.arealist{columns:2;margin-bottom:12px}
+@media (max-width:760px){.fg2{grid-template-columns:1fr}.arealist{columns:1}}
+
 .pgrid{align-items:stretch}
 .prod{display:flex;flex-direction:column;padding:0;overflow:hidden}
 .prod .pimg{background:linear-gradient(180deg,#F3F8FD,#E9F2FB);border-bottom:1px solid var(--line);padding:14px 18px 6px}
