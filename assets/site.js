@@ -5,6 +5,8 @@ var CONFIG = {
   cr: "",             // Commercial Registration number
   vat: "",            // VAT registration number
   formEndpoint: "",   // optional form service URL (Formspree or Google Apps Script)
+  firebase: null,     // paste the Firebase web config here, e.g. {apiKey:"...", authDomain:"...", projectId:"...", appId:"..."}
+  phoneOtp: false,    // set to true once SMS sign-in is enabled (Blaze plan) in Firebase
   web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722" // Web3Forms access key: requests are sent directly, no email app needed
 };
 /* Sends a request directly when a form service is set. Returns a Promise, or null when none is set. */
@@ -24,6 +26,8 @@ function welabsSend(subject, fields) {
   }
   return null;
 }
+
+(function(){try{var f=localStorage.getItem('welabs_fs');if(f&&f!=='1')document.documentElement.classList.add('fs'+f);}catch(e){}})();
 
 (function () {
   var MSG = {
@@ -160,6 +164,7 @@ function welabsSend(subject, fields) {
     apply();
   }
 
+  function logH(n, s) { try { var h = JSON.parse(localStorage.getItem('welabs_hist')) || []; h.push({t: Date.now(), n: n, s: s}); localStorage.setItem('welabs_hist', JSON.stringify(h.slice(-50))); } catch (e) {} }
   // quote list page
   var ql = document.getElementById('qList');
   if (ql) {
@@ -202,10 +207,11 @@ function welabsSend(subject, fields) {
       var btn = qf.querySelector('button[type=submit]');
       if (sending) {
         btn.disabled = true; qn.className = 'notice'; qn.textContent = M.sending;
-        sending.then(function () { save([]); render(); qf.reset(); qn.className = 'notice ok'; qn.textContent = M.sent; })
+        sending.then(function () { logH(l.length, v('urg')); save([]); render(); qf.reset(); qn.className = 'notice ok'; qn.textContent = M.sent; })
           .catch(function () { showText('err', M.fail); }).then(function () { btn.disabled = false; });
         return;
       }
+      logH(l.length, v('urg'));
       var to = CONFIG.email || '';
       location.href = 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
       showText('ok', M.opened + to + '.');
@@ -250,4 +256,81 @@ function welabsSend(subject, fields) {
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (ib) ib.hidden = false; });
   if (ib) ib.addEventListener('click', function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.then(function () { deferred = null; ib.hidden = true; }); });
   if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) { var im = document.getElementById('installedMsg'); if (im) im.hidden = false; }
+})();
+
+/* ===== Account: settings, history, Firebase sign-in (password now, phone OTP when enabled) ===== */
+(function () {
+  var lang = document.documentElement.lang === 'ar' ? 'ar' : 'en';
+  var M = {en: {off: 'Sign-in is being set up.', bad: 'Please enter a valid email and a password of at least 8 characters.', regd: 'Account created. You are now signed in.', reset: 'A password reset link has been sent to your email.', phone: 'Enter a valid Saudi mobile number (5XXXXXXXX).', sent: 'Code sent by SMS.', code: 'Enter the 6-digit code.', hi: 'Signed in as ', reg: 'Create account', sign: 'Sign in', toReg: 'New here? Create an account', toSign: 'Already registered? Sign in', items: 'items', fail: 'Sign-in failed: '},
+           ar: {off: 'يجري إعداد تسجيل الدخول.', bad: 'يرجى إدخال بريد إلكتروني صحيح وكلمة مرور من 8 أحرف على الأقل.', regd: 'تم إنشاء الحساب وتسجيل دخولك.', reset: 'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك.', phone: 'أدخل رقم جوال سعودي صحيح (5XXXXXXXX).', sent: 'تم إرسال الرمز برسالة نصية.', code: 'أدخل الرمز المكوّن من 6 أرقام.', hi: 'تم تسجيل الدخول باسم ', reg: 'إنشاء حساب', sign: 'تسجيل الدخول', toReg: 'جديد؟ أنشئ حساباً', toSign: 'لديك حساب؟ سجّل الدخول', items: 'أصناف', fail: 'تعذّر تسجيل الدخول: '}}[lang];
+  var $ = function (id) { return document.getElementById(id); };
+  // text size
+  var seg = $('fsSeg');
+  if (seg) {
+    var cur = '1'; try { cur = localStorage.getItem('welabs_fs') || '1'; } catch (e) {}
+    var mark = function () { seg.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-fs') === cur); }); };
+    seg.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return; cur = b.getAttribute('data-fs');
+      var h = document.documentElement; h.classList.remove('fs2', 'fs3'); if (cur !== '1') h.classList.add('fs' + cur);
+      try { localStorage.setItem('welabs_fs', cur); } catch (e2) {} mark();
+    });
+    mark();
+  }
+  // request history
+  var hist = $('hist');
+  if (hist) {
+    var hs = []; try { hs = JSON.parse(localStorage.getItem('welabs_hist')) || []; } catch (e) {}
+    hist.innerHTML = hs.slice().reverse().slice(0, 20).map(function (h) { return '<li>' + new Date(h.t).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-GB') + '<small>' + h.n + ' ' + M.items + (h.s ? ' · ' + h.s : '') + '</small></li>'; }).join('');
+    $('histEmpty').hidden = hs.length > 0;
+  }
+  // auth
+  var box = $('authBox'), FB = (typeof CONFIG !== 'undefined') && CONFIG.firebase;
+  var otpTab = box && box.querySelector('[data-tab=otp]');
+  if (otpTab && !(FB && CONFIG.phoneOtp)) otpTab.hidden = true;
+  var prefill = function (u) {
+    if (!u) return;
+    var nm = u.displayName || '';
+    [['q_name', nm.split(' | ')[0]], ['q_org', nm.split(' | ')[1] || ''], ['q_email', u.email || ''], ['q_phone', u.phoneNumber || ''], ['f_name', nm.split(' | ')[0]], ['f_org', nm.split(' | ')[1] || ''], ['f_email', u.email || ''], ['f_phone', u.phoneNumber || '']]
+      .forEach(function (p) { var el = $(p[0]); if (el && !el.value && p[1]) el.value = p[1]; });
+  };
+  if (!FB) { if (box) box.setAttribute('data-off', ''); return; }
+  if (!box && !$('qForm') && !$('reqForm')) return;
+  if ($('authOff')) $('authOff').hidden = true;
+  var V = '10.14.1', base = 'https://www.gstatic.com/firebasejs/' + V + '/';
+  var load = function (src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); };
+  load(base + 'firebase-app-compat.js').then(function () { return load(base + 'firebase-auth-compat.js'); }).then(function () {
+    firebase.initializeApp(FB);
+    var auth = firebase.auth(); auth.languageCode = lang;
+    auth.onAuthStateChanged(function (u) {
+      prefill(u);
+      if (box) { $('authOut').hidden = !!u; $('authIn').hidden = !u; if (u) $('whoami').textContent = M.hi + (u.displayName ? u.displayName.replace(' | ', ', ') + ' · ' : '') + (u.email || u.phoneNumber || ''); }
+      document.querySelectorAll('.acc-b').forEach(function (a) { a.classList.toggle('on', !!u); });
+    });
+    if (!box) return;
+    var msg = function (cls, t) { var m = $('authMsg'); m.className = 'authmsg ' + cls; m.textContent = t; };
+    var err = function (e) { msg('err', M.fail + ((e && e.message) || e).replace('Firebase: ', '')); };
+    var reg = false;
+    box.querySelectorAll('.seg [data-tab]').forEach(function (b) { b.addEventListener('click', function () {
+      box.querySelectorAll('.seg [data-tab]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      $('pwForm').hidden = b.getAttribute('data-tab') !== 'pw'; $('otpForm').hidden = b.getAttribute('data-tab') !== 'otp'; msg('', '');
+    }); });
+    $('toggleReg').addEventListener('click', function () { reg = !reg; $('nameRow').hidden = !reg; $('pwGo').textContent = reg ? M.reg : M.sign; this.textContent = reg ? M.toSign : M.toReg; $('a_pw').autocomplete = reg ? 'new-password' : 'current-password'; });
+    $('pwForm').addEventListener('submit', function (e) {
+      e.preventDefault(); var em = $('a_email').value.trim(), pw = $('a_pw').value;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || pw.length < 8) { msg('err', M.bad); return; }
+      (reg ? auth.createUserWithEmailAndPassword(em, pw).then(function (c) { var n = $('a_name').value.trim(); return (n ? c.user.updateProfile({displayName: n.replace(/\s*[,،]\s*/, ' | ')}) : null); }).then(function () { msg('ok', M.regd); prefill(auth.currentUser); })
+           : auth.signInWithEmailAndPassword(em, pw)).catch(err);
+    });
+    $('forgot').addEventListener('click', function () { var em = $('a_email').value.trim(); if (!em) { msg('err', M.bad); return; } auth.sendPasswordResetEmail(em).then(function () { msg('ok', M.reset); }).catch(err); });
+    $('signOut').addEventListener('click', function () { auth.signOut(); });
+    if (CONFIG.phoneOtp) {
+      var conf = null, rv = new firebase.auth.RecaptchaVerifier('recap', {size: 'invisible'});
+      $('otpForm').addEventListener('submit', function (e) {
+        e.preventDefault(); var n = $('a_phone').value.replace(/\D/g, '').replace(/^0/, '');
+        if (!/^5\d{8}$/.test(n)) { msg('err', M.phone); return; }
+        auth.signInWithPhoneNumber('+966' + n, rv).then(function (c) { conf = c; $('codeRow').hidden = false; $('a_code').focus(); msg('ok', M.sent); }).catch(err);
+      });
+      $('otpVerify').addEventListener('click', function () { var c = $('a_code').value.trim(); if (!/^\d{6}$/.test(c) || !conf) { msg('err', M.code); return; } conf.confirm(c).catch(err); });
+    }
+  }).catch(function () { if (box) box.setAttribute('data-off', ''); });
 })();

@@ -1,5 +1,8 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WELABS</title>
 <link rel="icon" type="image/png" href="assets/favicon.png">
-<script>var l=null;try{l=localStorage.getItem('welabs_lang')}catch(e){}if(!l)l=(navigator.language||'').toLowerCase().indexOf('ar')===0?'ar':'en';location.replace(l+'/');</script>
-<meta http-equiv="refresh" content="2;url=en/"></head><body style="font-family:Arial,sans-serif;text-align:center;padding:60px">
-<p><a href="en/">WELABS – English</a> · <a href="ar/" lang="ar">وي لابز – العربية</a></p></body></html>
+<meta name="theme-color" content="#0B2E58"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>body{margin:0}.w{position:fixed;inset:0;background:linear-gradient(160deg,#0B2E58,#0F4F86 70%,#0B6A84);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;text-align:center;padding:30px;font-family:Arial,sans-serif}.w img{width:96px;height:96px;border-radius:22px;background:#fff;padding:10px}.w h1{margin:0;font-size:28px}.w p{color:#C9D8EB;margin:0}.w a{display:block;width:260px;border-radius:14px;padding:16px;font-weight:700;font-size:18px;background:#fff;color:#0B2E58;text-decoration:none}</style>
+<script>var l=null;try{l=localStorage.getItem('welabs_lang')}catch(e){}var app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;if(!l&&app){document.addEventListener('DOMContentLoaded',function(){document.getElementById('w').style.display='flex'})}else{if(!l)l=(navigator.language||'').toLowerCase().indexOf('ar')===0?'ar':'en';location.replace(l+'/');}</script>
+</head><body style="font-family:Arial,sans-serif;text-align:center;padding:60px">
+<p><a href="en/">WELABS – English</a> · <a href="ar/" lang="ar">وي لابز – العربية</a></p>
+<div class="w" id="w"><img src="assets/icon-192.png" alt=""><h1>WELABS · وي لابز</h1><p>Choose your language · اختر اللغة</p><a href="ar/" lang="ar">العربية</a><a href="en/">English</a></div></body></html>

@@ -505,6 +505,7 @@ html[dir=rtl] .svc li{padding:6px 18px 6px 0}html[dir=rtl] .svc li:before{left:a
 }
 @media (display-mode:standalone){.topbar{display:none}}
 @media (min-width:1025px){.chips{display:none}}
+@media (max-width:760px){main .s{padding-top:44px;padding-bottom:44px}}
 @media (max-width:760px){.pcard .addq{padding:9px 8px;font-size:13px;line-height:1.25}.pcard .addq span{white-space:normal}.pcard .addq svg{display:none}.pcard .pcat{font-size:10.5px}.pbody{padding:12px}.pdp{padding-top:28px}}
 .pdp{padding-top:44px}
 
@@ -531,6 +532,36 @@ html[dir=rtl] .svc li{padding:6px 18px 6px 0}html[dir=rtl] .svc li:before{left:a
 .crm{display:inline-block;background:var(--teal-l);color:var(--teal-d);font-size:11px;font-weight:700;border-radius:5px;padding:0 5px;margin-inline-start:6px}
 @media (max-width:1024px){.ctiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.rfrow{grid-template-columns:1fr auto}.rfrow .c,.rfrow .z{grid-column:1}.rfh{display:none}.rfrow .addq{grid-column:2;grid-row:1/span 3}.refpromo{flex-wrap:wrap}.refpromo em{margin:0}.ctiles{grid-template-columns:1fr}}
+
+html.fs2{font-size:112%}html.fs2 body{font-size:17.5px}
+html.fs3{font-size:125%}html.fs3 body{font-size:19.5px}
+html.fs2 .pcard p,html.fs2 .ps li,html.fs2 .svc li,html.fs3 .pcard p,html.fs3 .ps li,html.fs3 .svc li{font-size:1.05em}
+.accgrid{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.acc{margin-bottom:20px}.acc h3{margin-bottom:12px}
+.seg{display:flex;background:#EEF4FA;border-radius:12px;padding:4px;gap:4px;margin-bottom:16px}
+.seg button,.seg a{flex:1;border:0;background:none;border-radius:9px;padding:10px 8px;font:600 14.5px var(--font);color:var(--muted);cursor:pointer;text-align:center;text-decoration:none}
+.seg .on{background:#fff;color:var(--navy);box-shadow:0 2px 6px rgba(11,46,88,.1)}
+.seg.small{margin:0;min-width:200px}
+.acc .f{margin-bottom:14px}.acc label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.acc input{width:100%;border:1px solid var(--line);border-radius:10px;padding:13px 14px;font:16px var(--font);background:#FAFCFE}
+.phone-in{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#FAFCFE}
+.phone-in span{padding:13px 12px;background:#EEF4FA;font-weight:600;color:var(--navy)}
+.phone-in input{border:0;border-radius:0}
+.code{letter-spacing:.4em;font-size:22px !important;text-align:center;margin-bottom:12px}
+.row2{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.authmsg{margin-top:12px;font-size:14.5px}.authmsg.err{color:#B42318}.authmsg.ok{color:#067647}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px dashed var(--line)}
+.setrow:first-of-type{border-top:0}
+.hist{list-style:none;padding:0;margin:0 0 12px}.hist li{padding:10px 0;border-top:1px dashed var(--line);font-size:14.5px}.hist li small{display:block;color:var(--muted)}
+.acc-b{margin-inline-end:6px}
+#authBox[data-off] form button{opacity:.55;pointer-events:none}
+.welcome{position:fixed;inset:0;z-index:300;background:linear-gradient(160deg,#0B2E58,#0F4F86 70%,#0B6A84);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;text-align:center;padding:30px}
+.welcome img{width:96px;height:96px;border-radius:22px;background:#fff;padding:10px}
+.welcome h1{font-size:30px;color:#fff}.welcome p{color:#C9D8EB;max-width:320px}
+.welcome .langs{display:grid;gap:12px;width:100%;max-width:320px;margin-top:10px}
+.welcome .langs button{border:0;border-radius:14px;padding:16px;font:700 18px var(--font);cursor:pointer;background:#fff;color:var(--navy)}
+@media (max-width:1024px){.accgrid{grid-template-columns:1fr}}
+@media (max-width:760px){.pcard p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}.acc-b{display:none}.chips{position:sticky;top:64px;z-index:20;background:var(--bg);padding:8px 0}}
 
 .pgrid{align-items:stretch}
 .prod{display:flex;flex-direction:column;padding:0;overflow:hidden}
