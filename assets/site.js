@@ -5,7 +5,7 @@ var CONFIG = {
   cr: "",             // Commercial Registration number
   vat: "",            // VAT registration number
   formEndpoint: "",   // optional form service URL (Formspree or Google Apps Script)
-  firebase: null,     // paste the Firebase web config here, e.g. {apiKey:"...", authDomain:"...", projectId:"...", appId:"..."}
+  firebase: {apiKey: "AIzaSyBjGJgLARKA-ESshIKwHe6cO3NrbcCLHl8", authDomain: "welabs-90a56.firebaseapp.com", projectId: "welabs-90a56", appId: "1:575202554288:web:6455e732e99ceaa9a32675"}, // Firebase web config (public by design)
   phoneOtp: false,    // set to true once SMS sign-in is enabled (Blaze plan) in Firebase
   web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722" // Web3Forms access key: requests are sent directly, no email app needed
 };
@@ -296,7 +296,7 @@ function welabsSend(subject, fields) {
   if (!FB) { if (box) box.setAttribute('data-off', ''); return; }
   if (!box && !$('qForm') && !$('reqForm')) return;
   if ($('authOff')) $('authOff').hidden = true;
-  var V = '10.14.1', base = 'https://www.gstatic.com/firebasejs/' + V + '/';
+  var base = (document.querySelector('link[rel=manifest]') ? new URL('assets/', document.querySelector('link[rel=manifest]').href).href : 'https://www.gstatic.com/firebasejs/10.14.1/');
   var load = function (src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); };
   load(base + 'firebase-app-compat.js').then(function () { return load(base + 'firebase-auth-compat.js'); }).then(function () {
     firebase.initializeApp(FB);
@@ -318,7 +318,7 @@ function welabsSend(subject, fields) {
     $('pwForm').addEventListener('submit', function (e) {
       e.preventDefault(); var em = $('a_email').value.trim(), pw = $('a_pw').value;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || pw.length < 8) { msg('err', M.bad); return; }
-      (reg ? auth.createUserWithEmailAndPassword(em, pw).then(function (c) { var n = $('a_name').value.trim(); return (n ? c.user.updateProfile({displayName: n.replace(/\s*[,،]\s*/, ' | ')}) : null); }).then(function () { msg('ok', M.regd); prefill(auth.currentUser); })
+      (reg ? auth.createUserWithEmailAndPassword(em, pw).then(function (c) { var n = $('a_name').value.trim(); return (n ? c.user.updateProfile({displayName: n.replace(/\s*[,،]\s*/, ' | ')}) : null); }).then(function () { var u = auth.currentUser; msg('ok', M.regd); prefill(u); $('whoami').textContent = M.hi + (u.displayName ? u.displayName.replace(' | ', ', ') + ' · ' : '') + u.email; })
            : auth.signInWithEmailAndPassword(em, pw)).catch(err);
     });
     $('forgot').addEventListener('click', function () { var em = $('a_email').value.trim(); if (!em) { msg('err', M.bad); return; } auth.sendPasswordResetEmail(em).then(function () { msg('ok', M.reset); }).catch(err); });
