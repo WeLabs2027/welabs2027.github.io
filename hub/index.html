@@ -351,8 +351,8 @@ function LiveStore() {
     start: function () {
       COLS.forEach(function (c) {
         unsubs.push(fs.collection(c).onSnapshot(function (snap) {
-          var o = {}; snap.forEach(function (d) { var v = d.data(); v._id = d.id; o[d.id] = v; }); CACHE[c] = o; changed(c);
-        }, function (err) { console.warn(c, err); if (c === 'requests') toast('Database not reachable: ' + err.message); }));
+          var o = {}; snap.forEach(function (d) { var v = d.data(); v._id = d.id; o[d.id] = v; }); CACHE[c] = o; if (!snap.metadata.fromCache) DBSTATE.server = true; changed(c);
+        }, function (err) { console.warn(c, err); DBSTATE.err = c + ': ' + (err.code || '') + ' ' + err.message; if (c === 'requests') toast('Database not reachable: ' + err.message); render(); }));
       });
     },
     save: function (col, id, obj) { return fs.collection(col).doc(id).set(clean(obj)).then(function () { return id; }); },
@@ -369,9 +369,14 @@ function LiveStore() {
         });
       });
     },
-    bulk: function (col, list) {
-      var chunks = []; for (var i = 0; i < list.length; i += 400) chunks.push(list.slice(i, i + 400));
-      return chunks.reduce(function (p, ch) { return p.then(function () { var b = fs.batch(); ch.forEach(function (r) { b.set(fs.collection(col).doc(r._id), clean(r)); }); return b.commit(); }); }, Promise.resolve());
+    bulk: function (col, list, prog) {
+      var chunks = []; for (var i = 0; i < list.length; i += 200) chunks.push(list.slice(i, i + 200));
+      var done = 0;
+      return chunks.reduce(function (p, ch) { return p.then(function () {
+        var b = fs.batch(); ch.forEach(function (r) { b.set(fs.collection(col).doc(String(r._id).replace(/\//g, '-')), clean(r)); });
+        var t = new Promise(function (res, rej) { setTimeout(function () { rej(new Error('No answer from the database after 45 seconds. This browser or network may be blocking firestore.googleapis.com (ad-blocker, VPN or office firewall). Try another browser or your phone.')); }, 45000); });
+        return Promise.race([b.commit(), t]).then(function () { done += ch.length; if (prog) prog(col, done, list.length); });
+      }); }, Promise.resolve());
     }
   };
 }
@@ -691,7 +696,11 @@ function importXlsx(file) {
       if (!plan.length) return toast('No WELABS sheets found in this file.');
       var msg = 'Import from ' + file.name + ':\n' + plan.map(function (p) { var ex = p[1].filter(function (r) { return CACHE[p[0]][r._id]; }).length; return '• ' + p[0] + ': ' + p[1].length + ' rows (' + ex + ' update existing IDs, ' + (p[1].length - ex) + ' new)'; }).join('\n') + '\n\nRows with the same ID are replaced. Continue?';
       ask(msg, 'Import').then(function (y) { if (!y) return;
-      plan.reduce(function (pr, p) { return pr.then(function () { return Store.bulk(p[0], p[1]); }); }, Promise.resolve()).then(function () { toast('Import finished'); render(); }, err); });
+      var total = 0; plan.forEach(function (p) { total += p[1].length; }); var sent = 0;
+      IMPORT.state = 'Importing… 0 of ' + total + ' records'; IMPORT.kind = 'info'; render();
+      plan.reduce(function (pr, p) { return pr.then(function () { return Store.bulk(p[0], p[1], function (c, d, n) { IMPORT.state = 'Importing ' + c + '… ' + (sent + d) + ' of ' + total + ' records'; var e = $('impState'); if (e) e.textContent = IMPORT.state; if (d === n) sent += n; }); }); }, Promise.resolve())
+        .then(function () { IMPORT.state = 'Import finished: ' + total + ' records saved to the online database.'; IMPORT.kind = 'ok'; toast('Import finished'); render(); },
+              function (e) { IMPORT.state = 'Import stopped: ' + (e.code ? e.code + ' – ' : '') + e.message; IMPORT.kind = 'err'; render(); }); });
     } catch (e) { err(e); }
   };
   rd.readAsArrayBuffer(file);
@@ -768,7 +777,7 @@ function vAdd(el) {
   };
 }
 
-var ADD_OUT = null;
+var ADD_OUT = null, IMPORT = {state: '', kind: 'info'}, DBSTATE = {server: false, err: ''};
 function bindAddRes() { var c = $('cpF'); if (c && ADD_OUT) c.onclick = function () { navigator.clipboard && navigator.clipboard.writeText(ADD_OUT.fname).then(function () { toast('File name copied'); }); }; }
 /* ---------- tools & settings ---------- */
 function vTools(el) {
@@ -780,7 +789,9 @@ function vTools(el) {
    '<div class="grid two"><div class="card"><h3>Notifications</h3><p class="small">New website requests show a red counter, a sound and a pop-up while the hub is open. Every request is also emailed to the company mailbox and forwarded to each partner.</p>' +
     (perm === 'granted' ? '<div class="msg ok">Desktop alerts are on for this browser.</div>' : perm === 'unsupported' ? '<div class="msg info">This browser does not support desktop alerts. Email forwarding still works.</div>' : '<button class="btn" id="nOn">Turn on desktop alerts</button>') +
     '<button class="btn sec sm" id="nTest" style="margin-top:10px">Play test alert</button></div>' +
-   '<div class="card"><h3>Excel</h3><p class="small">Download the whole database as one Excel file (same sheets and columns as the management workbook), or load rows from the workbook. Rows with the same ID are replaced.</p><button class="btn" id="xAll">Export all to Excel</button> ' + (isAdmin ? '<label class="btn sec" style="margin:0;display:inline-flex;color:var(--navy)">Import from Excel<input type="file" id="xImp" accept=".xlsx" class="hidden"></label>' : '') + '</div></div>' +
+   '<div class="card"><h3>Excel</h3>' + (IMPORT.state ? '<div class="msg ' + IMPORT.kind + '" id="impState" style="margin:0 0 10px">' + esc(IMPORT.state) + '</div>' : '') +
+     '<div class="small muted" style="margin-bottom:8px">Database: ' + (Store.demo ? 'preview (this browser)' : DBSTATE.err ? '<b style="color:var(--err)">error – ' + esc(DBSTATE.err) + '</b>' : DBSTATE.server ? 'connected' : 'connecting…') + ' · ' + TABLES.map(function (x) { return rows(x[0]).length; }).reduce(function (a, b) { return a + b; }, 0) + ' records</div>' +
+     '<p class="small">Download the whole database as one Excel file (same sheets and columns as the management workbook), or load rows from the workbook. Rows with the same ID are replaced.</p><button class="btn" id="xAll">Export all to Excel</button> ' + (isAdmin ? '<label class="btn sec" style="margin:0;display:inline-flex;color:var(--navy)">Import from Excel<input type="file" id="xImp" accept=".xlsx" class="hidden"></label>' : '') + '</div></div>' +
    (isAdmin ? '<div class="card" style="margin-top:14px"><h3>Admin settings (Ahmed only)</h3><div class="fgrid"><div class="wide"><label>WELABS OneDrive folder link</label><input type="text" id="sOD" value="' + esc(links.onedrive || '') + '" placeholder="https://1drv.ms/f/..."><div class="hint">Stored in the private database, visible only to signed-in partners.</div></div>' +
      '<div class="wide"><label>Extra links (one per line: Title | https://link)</label><textarea id="sEx">' + esc((links.extra || []).map(function (x) { return x.t + ' | ' + x.u; }).join('\n')) + '</textarea></div></div><button class="btn" id="sSave" style="margin-top:12px">Save settings</button>' +
      '<h3 style="margin-top:22px">Partners with access</h3><div class="small">' + HUB.partners.map(function (p) { return esc(p.name) + ' · ' + esc(p.email); }).join('<br>') + '</div><p class="small muted">To change this list, the hub settings and the Firestore rules are updated together.</p></div>' : '');
