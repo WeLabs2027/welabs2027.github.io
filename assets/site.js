@@ -7,23 +7,10 @@ var CONFIG = {
   formEndpoint: "",   // optional form service URL (Formspree or Google Apps Script)
   firebase: {apiKey: "AIzaSyBjGJgLARKA-ESshIKwHe6cO3NrbcCLHl8", authDomain: "welabs-90a56.firebaseapp.com", projectId: "welabs-90a56", appId: "1:575202554288:web:6455e732e99ceaa9a32675"}, // Firebase web config (public by design)
   phoneOtp: false,    // set to true once SMS sign-in is enabled (Blaze plan) in Firebase
-  web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722", // Web3Forms access key: requests are sent directly, no email app needed
-  hubRequests: true // also save each website request in the partners hub (welabs2027.github.io/hub/)
+  web3formsKey: "b6ceb187-98af-4a83-936e-d4eb994cf722" // Web3Forms access key: requests are sent directly, no email app needed
 };
 /* Sends a request directly when a form service is set. Returns a Promise, or null when none is set. */
 function welabsSend(subject, fields) {
-  try {
-    if (CONFIG.firebase && CONFIG.hubRequests) {
-      var f = fields || {}, s = function (x, n) { return String(x == null ? '' : x).slice(0, n); };
-      var rec = {type: s(f.request_type || subject, 80), status: 'new', createdAt: new Date().toISOString(),
-        name: s(f.name, 200), organization: s(f.organisation, 200), email: s(f.email, 200), phone: s(f.phone, 60), city: s(f.city, 100),
-        items: s([f.items, f.other_items].filter(Boolean).join('\n'), 8000), reference: s(f.reference, 500), urgency: s(f.urgency, 100),
-        message: s(f.message, 5000), lang: s(f.language, 20), source: s(location.pathname, 300)};
-      var doc = {fields: {}}; for (var k in rec) if (rec[k] !== '') doc.fields[k] = {stringValue: rec[k]};
-      fetch('https://firestore.googleapis.com/v1/projects/' + CONFIG.firebase.projectId + '/databases/(default)/documents/requests?key=' + CONFIG.firebase.apiKey,
-        {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(doc), keepalive: true}).catch(function () {});
-    }
-  } catch (e) {}
   if (CONFIG.web3formsKey) {
     var d = {access_key: CONFIG.web3formsKey, subject: subject, from_name: 'WELABS website'};
     for (var k in fields) d[k] = fields[k];
@@ -328,4 +315,48 @@ function welabsSend(subject, fields) {
       $('otpVerify').addEventListener('click', function () { var c = $('a_code').value.trim(); if (!/^\d{6}$/.test(c) || !conf) { msg('err', M.code); return; } conf.confirm(c).catch(err); });
     }
   }).catch(function () { if (box) box.setAttribute('data-off', ''); });
+})();
+
+/* ===== Mobile app layer: search placeholder, add-to-list toast, banner dots ===== */
+(function () {
+  var ar = document.documentElement.lang === 'ar';
+  document.querySelectorAll('.msearch input').forEach(function (i) {
+    i.placeholder = i.getAttribute(ar ? 'data-ph-ar' : 'data-ph-en');
+    var q = new URL(location.href).searchParams.get('q'); if (q && /\/products\/$/.test(location.pathname)) i.value = q;
+  });
+  // keep catalogue filter in sync when searching from the header on the catalogue page
+  var ms = document.querySelector('.msearch'), ps = document.querySelector('.ph .psearch input');
+  if (ms && ps) {
+    var mi = ms.querySelector('input');
+    mi.addEventListener('input', function () { ps.value = mi.value; ps.dispatchEvent(new Event('input', {bubbles: true})); });
+    ms.addEventListener('submit', function (e) { e.preventDefault(); ps.value = mi.value; ps.dispatchEvent(new Event('input', {bubbles: true})); mi.blur(); });
+  }
+  var toast, tt;
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.addq');
+    if (!b) return;
+    if (b.classList.contains('mplus')) { b.classList.add('done'); setTimeout(function () { b.classList.remove('done'); }, 1400); }
+    if (!toast) {
+      toast = document.createElement('div'); toast.className = 'toast'; toast.setAttribute('role', 'status');
+      var base = (document.querySelector('.tabbar a[href*="/quote/"]') || {}).href || '../quote/';
+      toast.innerHTML = '<span>' + (ar ? 'أُضيف إلى قائمة عرض السعر' : 'Added to your quote list') + '</span><a href="' + base + '">' + (ar ? 'عرض القائمة' : 'View list') + '</a>';
+      document.body.appendChild(toast);
+    }
+    toast.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+    document.querySelectorAll('[data-qcount]').forEach(function (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); });
+  });
+  var tr = document.getElementById('bTrack'), dots = document.querySelectorAll('#bDots i');
+  if (tr && dots.length) {
+    var cur = 0, set = function (i) { dots.forEach(function (d, k) { d.classList.toggle('on', k === i); }); cur = i; };
+    tr.addEventListener('scroll', function () {
+      var w = tr.firstElementChild.getBoundingClientRect().width + 10;
+      set(Math.min(dots.length - 1, Math.round(Math.abs(tr.scrollLeft) / w)));
+    }, {passive: true});
+    var auto = setInterval(function () {
+      if (document.hidden || !tr.offsetParent) return;
+      var n = (cur + 1) % dots.length, w = tr.firstElementChild.getBoundingClientRect().width + 10;
+      tr.scrollTo({left: (ar ? -1 : 1) * n * w, behavior: 'smooth'});
+    }, 5000);
+    tr.addEventListener('touchstart', function () { clearInterval(auto); }, {passive: true});
+  }
 })();
