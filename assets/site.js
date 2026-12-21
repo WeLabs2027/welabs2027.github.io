@@ -360,3 +360,15 @@ function welabsSend(subject, fields) {
     tr.addEventListener('touchstart', function () { clearInterval(auto); }, {passive: true});
   }
 })();
+
+/* ===== Phone shown in "Desktop site" mode: offer the app layout ===== */
+(function () {
+  var ar = document.documentElement.lang === 'ar';
+  var small = Math.min(screen.width, screen.height) <= 600, wide = window.innerWidth >= 900;
+  var touch = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+  if (!(small && wide && touch) || sessionStorage.getItem('welabs_dsk')) return;
+  var b = document.createElement('div'); b.className = 'dsknote';
+  b.innerHTML = '<span>' + (ar ? 'تعرض الآن نسخة الكمبيوتر. لعرض نسخة التطبيق: من قائمة المتصفح ⋮ ألغِ تحديد «موقع لسطح المكتب» (Desktop site).' : 'You are seeing the desktop version. For the app layout, open the browser menu ⋮ and untick "Desktop site".') + '</span><button type="button" aria-label="Close">×</button>';
+  document.body.insertBefore(b, document.body.firstChild);
+  b.querySelector('button').onclick = function () { b.remove(); sessionStorage.setItem('welabs_dsk', 1); };
+})();
