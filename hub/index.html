@@ -329,7 +329,7 @@ function LiveStore() {
     init: function () {
       firebase.initializeApp(HUB.firebase);
       auth = firebase.auth(); fs = firebase.firestore();
-      try { fs.enablePersistence({synchronizeTabs: true}).catch(function () {}); } catch (e) {}
+      try { fs.settings({experimentalForceLongPolling: true, merge: true}); } catch (e) { console.warn(e); }
     },
     onAuth: function (cb) {
       auth.onAuthStateChanged(function (u) {
@@ -349,6 +349,7 @@ function LiveStore() {
     reset: function (e) { return auth.sendPasswordResetEmail(e); },
     signOut: function () { unsubs.forEach(function (u) { u(); }); unsubs = []; auth.signOut(); },
     start: function () {
+      setTimeout(function () { if (!DBSTATE.server && !DBSTATE.err) { DBSTATE.err = 'no answer from the database after 25 seconds. Something on this computer is blocking firestore.googleapis.com (antivirus web protection, ad-blocker, VPN or office firewall). Try the hub on your phone, or pause that protection for this site.'; render(); } }, 25000);
       COLS.forEach(function (c) {
         unsubs.push(fs.collection(c).onSnapshot(function (snap) {
           var o = {}; snap.forEach(function (d) { var v = d.data(); v._id = d.id; o[d.id] = v; }); CACHE[c] = o; if (!snap.metadata.fromCache) DBSTATE.server = true; changed(c);
