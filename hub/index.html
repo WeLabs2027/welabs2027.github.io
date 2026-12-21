@@ -227,7 +227,7 @@ var LINKS = [
   {t:"Firebase console", d:"Accounts, database, rules (Ahmed)", u:"https://console.firebase.google.com/project/welabs-90a56/overview", i:"gear"},
   {t:"Web3Forms", d:"Website form delivery settings", u:"https://app.web3forms.com/", i:"inbox"}
 ];
-var SOURCE_FOLDERS = ['01 – Company Documents','02 – Suppliers','03 – Customers','04 – Laboratory Consumables','05 – MEQ Maintenance','06 – MEQ Trading','07 – Quotations & Price Lists','08 – Product Catalogues','09 – Contracts & Agreements','10 – Regulatory & Licences','11 – Correspondence','12 – Pending Review'];
+var SOURCE_FOLDERS = ['01 – Company Documents','02 – Suppliers','03 – Customers','04 – Laboratory Consumables','05 – MEQ Maintenance','06 – MEQ Trading','07 – Quotations & Pricing','08 – Product Catalogues','09 – Technical Documents','10 – Agreements & Contracts','11 – Correspondence','12 – Pending Review'];
 var REQ_STATUS = [['new','New'],['assigned','Assigned'],['inprogress','In progress'],['quoted','Quoted'],['won','Won'],['lost','Lost'],['closed','Closed']];
 var TABLES = [
   ['Suppliers','Suppliers',['Supplier ID','Company Name','Country','Business Sector','Contact Person','Mobile','Supplier Status','Verification']],
@@ -760,7 +760,7 @@ function vAdd(el) {
       out.sup = sid;
       if (skip) return null;
       return Store.nextId('Documents').then(function (did) {
-        var type = $('dType').value, folder = type === 'Product Catalogue' ? '08 – Product Catalogues' : /Price|Quotation/.test(type) ? '07 – Quotations & Price Lists' : '02 – Suppliers';
+        var type = $('dType').value, folder = type === 'Product Catalogue' ? '08 – Product Catalogues' : /Price|Quotation/.test(type) ? '07 – Quotations & Pricing' : /Technical|Specification|Brochure/.test(type) ? '09 – Technical Documents' : /Agreement|Contract/.test(type) ? '10 – Agreements & Contracts' : '02 – Suppliers';
         var s = CACHE.Suppliers[sid] || {}, ext = (($('dFile').value.match(/\.[a-z0-9]{2,5}$/i) || ['.pdf'])[0]).toLowerCase();
         var d = {'Document Ref': did, 'Date Received': today(), 'Received Via': $('dVia').value, 'Shared By': ME.name, 'Original File Name': $('dFile').value.trim(), 'Archive Folder': folder, 'Document Type': type, 'Issuing Company': s['Company Name'] || '', 'Supplier ID': sid, 'Business Sector': s['Business Sector'] || '', 'Document Date': $('dDate').value, 'Valid Until': $('dValid').value, 'Processing Status': 'Pending Review', 'Verification': 'Unverified', 'Processed By': ME.name, 'Notes / Flags': $('dNotes').value.trim(), 'File Link': /^https:\/\//.test($('dLink').value.trim()) ? $('dLink').value.trim() : '', _by: ME.name, _at: nowIso()};
         for (var k in d) if (d[k] === '') delete d[k];
