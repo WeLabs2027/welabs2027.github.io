@@ -1,5 +1,5 @@
 /* WELABS service worker: pages network-first (fresh content), assets cache-first, offline fallback. */
-var V = 'welabs-202612241224';
+var V = 'welabs-202612241251';
 var CORE = ['./', 'en/', 'ar/', 'en/products/', 'ar/products/', 'en/quote/', 'ar/quote/', 'assets/site.css', 'assets/site.js', 'assets/emblem.png', 'assets/icon-192.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
