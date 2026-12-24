@@ -94,6 +94,7 @@ header.top .sp{flex:1}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 th{position:sticky;top:0;background:#F6F9FC;color:var(--navy);text-align:left;font-weight:600;padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer}
 img.pth{width:30px;height:30px;object-fit:contain;vertical-align:middle;margin-right:7px;border:1px solid #E3E8EF;border-radius:5px;background:#fff}img.pth.lg{width:44px;height:44px;flex:none}.pbig{display:flex;align-items:flex-end;gap:12px;margin-bottom:14px}.pbig img{width:160px;height:160px;object-fit:contain;border:1px solid #E3E8EF;border-radius:10px;background:#fff}
+.pc-grid.sl{grid-template-columns:minmax(0,340px) minmax(0,1fr)}@media (max-width:860px){.pc-grid.sl{grid-template-columns:1fr}}.sl-steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.sl-steps span{font-size:12px;padding:4px 10px;border-radius:20px;background:#EEF2F6;color:#5D6B80}.sl-steps span.ok{background:#E3F5EA;color:#0B7A3E}.sl-steps span.now{background:#0B2E58;color:#fff}.list .it.on{background:#EAF1FA}.pill.st-approval,.pill.st-customer{background:#FFF4D6;color:#8A5A00}.pill.st-rejected,.pill.st-cancelled{background:#FDE8E8;color:#B42318}.pill.st-done{background:#E3F5EA;color:#0B7A3E}.pill[class*=st-]{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px}
 td{padding:8px 11px;border-bottom:1px solid #EEF2F6;vertical-align:top;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tr:hover td{background:#F8FBFF;cursor:pointer}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px;font-size:13px}
@@ -208,6 +209,7 @@ tr:hover td{background:#F8FBFF;cursor:pointer}
   <a class="nv" data-v="overview"><svg><use href="#i-home"/></svg><span>Overview</span></a>
   <a class="nv" data-v="requests"><svg><use href="#i-inbox"/></svg><span>Requests</span><span class="badge hidden" id="nbReq"></span></a>
   <a class="nv" data-v="pricing"><svg><use href="#i-calc"/></svg><span>Pricing</span></a>
+  <a class="nv" data-v="sales"><svg><use href="#i-file"/></svg><span>Sales</span><span class="badge hidden" id="nbSales"></span></a>
   <a class="nv" data-v="database"><svg><use href="#i-db"/></svg><span>Database</span></a>
   <a class="nv" data-v="add"><svg><use href="#i-plus"/></svg><span>Add<span class="lb-long"> supplier / catalogue</span></span></a>
   <a class="nv" data-v="tools"><svg><use href="#i-grid"/></svg><span>Tools<span class="lb-long"> &amp; settings</span></span></a>
@@ -257,7 +259,7 @@ var TABLES = [
   ['Documents','Documents',['Document Ref','File Link','Original File Name','Document Type','Issuing Company','Supplier ID','Archive Folder','Date Received']],
   ['Price_History','Price history',['Price Entry ID','Product ID','Supplier ID','Quote / List Date','Unit Price','Currency','Valid Until','Price Status']]
 ];
-var ID_FMT = {Suppliers:['SUP-',4],Customers:['CUS-',4],Products:['PRD-',5],Contacts:['CON-',4],Communications:['COM-',5],Opportunities:['OPP-',4],Price_History:['PH-',5],Documents:['WL-DOC-{Y}-',4]};
+var ID_FMT = {Suppliers:['SUP-',4],Customers:['CUS-',4],Products:['PRD-',5],Contacts:['CON-',4],Communications:['COM-',5],Opportunities:['OPP-',4],Price_History:['PH-',5],Documents:['WL-DOC-{Y}-',4],sales:['WL-SO-{Y}-',4],quote:['WL-QT-{Y}-',4],contract:['WL-CT-{Y}-',4],gr:['WL-GR-{Y}-',4],dn:['WL-DN-{Y}-',4],invoice:['WL-INV-{Y}-',4]};
 </script>
 <script src="assets/xlsx.full.min.js" defer></script>
 <script>
@@ -280,12 +282,12 @@ function ask(msg, okText) {
   });
 }
 function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 3200); }
-function idKey(col) { return SCHEMA[col].id; }
+function idKey(col) { return SCHEMA[col] ? SCHEMA[col].id : '_id'; }
 function fieldsOf(col) { return SCHEMA[col].fields; }
 function teamNames() { return HUB.partners.map(function (p) { return p.name; }); }
 
 /* ---------- data layer ---------- */
-var COLS = TABLES.map(function (t) { return t[0]; }).concat(['requests', 'meta', 'pricing']);
+var COLS = TABLES.map(function (t) { return t[0]; }).concat(['requests', 'meta', 'pricing', 'sales', 'approvals']);
 var PHOTOS = {}; function photoOf(id) { return PHOTOS[id] ? 'photos/' + id + '.jpg' : ''; }
 var HEAD = {'Purchase Price': 'Cost price (supplier)'};
 var CACHE = {}; COLS.forEach(function (c) { CACHE[c] = {}; });
@@ -337,7 +339,9 @@ function DemoStore() {
 
 function localNext(col) {
   var f = ID_FMT[col], pre = f[0].replace('{Y}', new Date().getFullYear()), max = 0;
-  rows(col).forEach(function (r) { var id = String(r[idKey(col)] || r._id || ''); if (id.indexOf(pre) === 0) { var n = parseInt(id.slice(pre.length), 10); if (n > max) max = n; } });
+  var ids = SCHEMA[col] ? rows(col).map(function (r) { return String(r[idKey(col)] || r._id || ''); }) : [];
+  if (!SCHEMA[col]) rows('sales').forEach(function (r) { ids.push(String(r._id), r.quote && r.quote.no, r.contract && r.contract.no, r.gr && r.gr.no, r.dnNo, r.invoice && r.invoice.no); });
+  ids.forEach(function (id) { id = String(id || ''); if (id.indexOf(pre) === 0) { var n = parseInt(id.slice(pre.length), 10); if (n > max) max = n; } });
   return pre + String(max + 1).padStart(f[1], '0');
 }
 
@@ -471,7 +475,7 @@ function boot() {
     if (!u) return;
     $('sideUser').textContent = u.name; $('whoName').textContent = u.name; $('av').textContent = initials(u.name);
     Store.start();
-    go(location.hash.slice(1) || 'overview');
+    go(location.hash.slice(1) || 'overview'); slBadge();
   });
 }
 
@@ -497,7 +501,7 @@ function beep() { try { var c = new (window.AudioContext || window.webkitAudioCo
 $('bell').onclick = function () { go('requests'); };
 
 /* ---------- router ---------- */
-var VIEW = 'overview', TITLES = {overview:'Overview', requests:'Requests', database:'Database', add:'Add supplier / catalogue', tools:'Tools & settings', pricing:'Pricing calculator'};
+var VIEW = 'overview', TITLES = {overview:'Overview', requests:'Requests', database:'Database', add:'Add supplier / catalogue', tools:'Tools & settings', pricing:'Pricing calculator', sales:'Sales: approval to invoice'};
 var dbTable = 'Suppliers', dbQuery = '', dbPage = 0, dbSort = null, reqFilter = 'open', addResult = '';
 function go(v) {
   if (!TITLES[v]) v = 'overview';
@@ -510,10 +514,10 @@ function go(v) {
 }
 document.querySelectorAll('.nv').forEach(function (a) { a.onclick = function () { go(a.dataset.v); }; });
 var rq = null;
-listeners.push(function (col) { if (col === 'pricing' && VIEW === 'pricing' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#pc')) return; if (col === 'requests') updateBadges(); if (!ME) return; if (document.querySelector('.ov') && col !== 'requests') return; cancelAnimationFrame(rq); rq = requestAnimationFrame(render); });
+listeners.push(function (col) { if (col === 'sales' || col === 'approvals') slBadge(); if (col === 'pricing' && VIEW === 'pricing' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#pc')) return; if ((col === 'sales' || col === 'approvals' || col === 'meta') && VIEW === 'sales' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#slD') && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; if (col === 'requests') updateBadges(); if (!ME) return; if (document.querySelector('.ov') && col !== 'requests') return; cancelAnimationFrame(rq); rq = requestAnimationFrame(render); });
 function render() {
   if (!ME) return;
-  var f = {pricing: vPricing, overview: vOverview, requests: vRequests, database: vDatabase, add: vAdd, tools: vTools}[VIEW];
+  var f = {sales: vSales, pricing: vPricing, overview: vOverview, requests: vRequests, database: vDatabase, add: vAdd, tools: vTools}[VIEW];
   f($('view'));
 }
 
@@ -799,7 +803,7 @@ function vPricing(el) {
       '<div><label for="pcM">Sheet profit %</label><input type="number" step="any" min="0" id="pcM" value="' + esc(PC.margin) + '"></div>' +
       '<div><label for="pcV">VAT %</label><input type="number" step="any" min="0" id="pcV" value="' + esc(PC.vat) + '"></div>' +
       '<div class="wide"><label for="pcN">Notes</label><textarea id="pcN" placeholder="Incoterm, delivery time, validity, HS codes, assumptions">' + esc(PC.notes) + '</textarea></div></div></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="pcSave">' + (pcId ? 'Save changes' : 'Save sheet') + '</button><button class="btn teal" id="pcPdf">PDF for partner approval</button><button class="btn sec" id="pcX">Excel</button>' + (pcId ? '<button class="btn sec" id="pcCopy">Save as new copy</button>' : '') + '<button class="btn sec" id="pcClear">New sheet</button><button class="btn sec" id="pcDef">Save rates as defaults</button>' + (pcId ? '<span style="flex:1"></span><button class="btn danger" id="pcDel">Delete</button>' : '') + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="pcSave">' + (pcId ? 'Save changes' : 'Save sheet') + '</button><button class="btn teal" id="pcPdf">PDF for partner approval</button><button class="btn sec" id="pcX">Excel</button>' + (pcId ? '<button class="btn sec" id="pcCopy">Save as new copy</button>' : '') + '<button class="btn" id="pcSend" style="background:#0B7A3E">Send for partner approval</button><button class="btn sec" id="pcClear">New sheet</button><button class="btn sec" id="pcDef">Save rates as defaults</button>' + (pcId ? '<span style="flex:1"></span><button class="btn danger" id="pcDel">Delete</button>' : '') + '</div>' +
     '</div><div class="pc-sum"><div class="card" id="pcOut"></div>' +
     '<div class="card list" style="margin-top:14px"><h3>Saved pricing sheets</h3>' + (saved.length ? saved.slice(0, 40).map(function (s) { var r = pcCalc(pcUpgrade(s)); return '<div class="it" data-pc="' + esc(s._id) + '"><div style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(s.title || s.product || 'Untitled') + '</div><div class="small muted">' + r.items.length + ' item' + (r.items.length === 1 ? '' : 's') + ' · ' + esc(s._by || '') + ' · ' + fmtTime(s._at) + '</div></div><div class="small" style="text-align:right;white-space:nowrap"><b>' + money(r.T.sell) + '</b><br><span class="muted">SAR excl. VAT</span></div></div>'; }).join('') : '<div class="empty">No saved sheets yet.</div>') + '</div>' +
     '</div></div></div>';
@@ -839,6 +843,7 @@ function vPricing(el) {
   $('pcSave').onclick = function () { var o = rec(); if (!o.title) return toast('Please give the sheet a title.'); (pcId ? Store.save('pricing', pcId, o) : Store.add('pricing', o)).then(function (id) { pcId = pcId || id; toast('Pricing sheet saved'); render(); }, err); };
   if ($('pcCopy')) $('pcCopy').onclick = function () { var o = rec(); o.title = (o.title || 'Sheet') + ' (copy)'; Store.add('pricing', o).then(function (id) { pcId = id; PC.title = o.title; toast('Saved as a new copy'); render(); }, err); };
   $('pcClear').onclick = function () { PC = pcNew(); pcId = null; render(); };
+  $('pcSend').onclick = function () { var o = rec(); if (!o.title) return toast('Please give the sheet a title.'); if (!o.result.total) return toast('The sheet has no selling price yet.'); var ex = rows('sales').filter(function (s) { return s.pricingId === pcId && !s.cancelled; })[0]; (pcId ? Store.save('pricing', pcId, o) : Store.add('pricing', o)).then(function (id) { pcId = pcId || id; if (ex) { toast('Saved. This sheet is already in Sales as ' + ex._id + ': use “Update prices” there.'); slOpen = ex._id; go('sales'); return; } slFromSheet(pcId); }, err); };
   $('pcDef').onclick = function () { readForm(); var m = {lines: JSON.parse(JSON.stringify(PC.lines)), marginMode: PC.marginMode, margin: PC.margin, vat: PC.vat, _by: ME.name, _at: nowIso()}; ask('Save these rates and profit % as the starting values for every new pricing sheet, for all partners?', 'Save defaults').then(function (y) { if (y) Store.save('meta', 'pricing', m).then(function () { toast('Default rates saved'); }, err); }); };
   $('pcX').onclick = function () { readForm(); pcExcel(PC); };
   $('pcPdf').onclick = function () { readForm(); pcPdf(PC); };
@@ -932,6 +937,235 @@ function pcPdf(c) {
     '<div><b style="color:#0B2E58">Partner approval</b><table class="ap"><thead><tr><th>Partner</th><th>Approve / Reject</th><th>Signature</th><th>Date</th></tr></thead><tbody>' + HUB.partners.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td></td><td></td><td></td></tr>'; }).join('') + '</tbody></table></div></div>' +
     '<p class="small" style="margin-top:10px">Internal WELABS document. Confidential. Prices are not published.</p></body></html>';
   w.document.open(); w.document.write(html); w.document.close();
+}
+
+/* ---------- sales flow: pricing sheet > partner approval > quotation > customer approval > contract > GR > MIR / delivery note > invoice ---------- */
+var SL_STEPS = [
+  ['approval', 'Partner approval'], ['quote', 'Quotation'], ['customer', 'Customer approval'], ['contract', 'Contract'],
+  ['gr', 'GR'], ['delivery', 'MIR / delivery note'], ['invoice', 'Invoice']
+];
+var slOpen = null, slFilter = 'open';
+function myEmail() { return String(ME && ME.email || '').toLowerCase(); }
+function slSettings() { return CACHE.meta.sales || {}; }
+function slOthers(s) { return HUB.partners.filter(function (p) { return p.email.toLowerCase() !== String(s.proposer || '').toLowerCase(); }); }
+function slRequired(s) { var o = slOthers(s).length, r = parseInt(slSettings().required, 10); if (!(r > 0)) r = 2; return Math.max(1, Math.min(r, o)); }
+function slVotes(s) {
+  var v = {}; rows('approvals').forEach(function (a) { if (a.sale === s._id && +a.v === +s.v) v[String(a.email).toLowerCase()] = a; });
+  var others = slOthers(s), yes = 0, no = 0;
+  others.forEach(function (p) { var a = v[p.email.toLowerCase()]; if (a && a.decision === 'approve') yes++; if (a && a.decision === 'reject') no++; });
+  var req = slRequired(s), state = yes >= req ? 'approved' : (others.length - no < req ? 'rejected' : 'pending');
+  return {map: v, yes: yes, no: no, req: req, others: others, state: state};
+}
+function slStage(s) {
+  var V = slVotes(s);
+  if (s.cancelled) return 'cancelled';
+  if (V.state !== 'approved') return V.state === 'rejected' ? 'rejected' : 'approval';
+  if (!s.quote) return 'quote';
+  if (!s.custOk) return 'customer';
+  if (!s.contract || !s.contract.signed) return 'contract';
+  if (!s.gr) return 'gr';
+  if (!s.delivery) return 'delivery';
+  if (!s.invoice) return 'invoice';
+  return 'done';
+}
+var SL_STAGE_LABEL = {approval: 'Waiting for partner approval', rejected: 'Rejected by partners', quote: 'Approved: issue the quotation', customer: 'Quotation sent: waiting for the customer', contract: 'Customer approved: prepare the contract', gr: 'Contract signed: record the GR', delivery: 'GR recorded: record the MIR or delivery note', invoice: 'Delivered: issue the invoice', done: 'Invoiced', cancelled: 'Cancelled'};
+function slWaitingForMe() { var me = myEmail(); return rows('sales').filter(function (s) { if (s.cancelled || slStage(s) !== 'approval') return false; var V = slVotes(s); return V.others.some(function (p) { return p.email.toLowerCase() === me; }) && !V.map[me]; }); }
+function slBadge() { var b = $('nbSales'); if (!b) return; var n = ME ? slWaitingForMe().length : 0; b.textContent = n; b.classList.toggle('hidden', !n); }
+function slNo(kind) { return Store.nextId(kind); }
+function slLog(s, text) { s.log = (s.log || []).concat([{at: nowIso(), by: ME.name, text: text}]); }
+function slSnap(c) {
+  var R = pcCalc(c);
+  return {
+    items: R.items.map(function (x) { var q = x.qty || 0; var name = String(x.it.product || '').replace(/^PRD-\d+\s+–\s+/, ''); var code = (String(x.it.product || '').match(/^(PRD-\d+)/) || [])[1] || ''; return {product: name, code: code, qty: q, unit: q ? Math.round(x.sell / q * 100) / 100 : 0, total: Math.round((q ? Math.round(x.sell / q * 100) / 100 : 0) * q * 100) / 100}; }),
+    vatPct: num(c.vat), notes: c.notes || '', cost: Math.round(R.T.cost * 100) / 100, profit: Math.round(R.T.profit * 100) / 100, marginPct: Math.round(R.T.marginPct * 10) / 10
+  };
+}
+function slTotals(snap) { var sub = 0; snap.items.forEach(function (i) { sub += i.total; }); sub = Math.round(sub * 100) / 100; var vat = Math.round(sub * snap.vatPct) / 100; return {sub: sub, vat: vat, gross: Math.round((sub + vat) * 100) / 100}; }
+function slFromSheet(pid) {
+  var src = CACHE.pricing[pid]; if (!src) return toast('Please save the pricing sheet first.');
+  var c = pcUpgrade(src), snap = slSnap(c);
+  if (!snap.items.length || !slTotals(snap).sub) return toast('The sheet has no priced items yet.');
+  var ex = rows('sales').filter(function (s) { return s.pricingId === pid && !s.cancelled; })[0];
+  if (ex) { slOpen = ex._id; return go('sales'); }
+  slNo('sales').then(function (id) {
+    var s = {no: id, title: c.title || 'Untitled', customer: c.customer || '', pricingId: pid, v: 1, snap: snap, proposer: myEmail(), proposerName: ME.name, created: today(), log: [], _by: ME.name, _at: nowIso()};
+    slLog(s, 'Sent for partner approval (version 1).');
+    return Store.save('sales', id, s).then(function () { slOpen = id; toast(id + ' sent for partner approval'); go('sales'); });
+  }).catch(err);
+}
+function slResync(s) {
+  var src = CACHE.pricing[s.pricingId]; if (!src) return toast('The pricing sheet was deleted.');
+  var snap = slSnap(pcUpgrade(src));
+  if (JSON.stringify(snap) === JSON.stringify(s.snap)) return toast('No change: prices match the sheet.');
+  ask('Take the new prices from the pricing sheet? This starts version ' + (s.v + 1) + ': all partner approvals start again, and any quotation already issued must be issued again.', 'Update prices').then(function (y) {
+    if (!y) return;
+    var o = JSON.parse(JSON.stringify(s)); delete o._id; o.snap = snap; o.v = s.v + 1; delete o.quote; delete o.custOk; delete o.dnNo; delete o.contract; delete o.gr; delete o.delivery; delete o.invoice;
+    slLog(o, 'Prices changed: version ' + o.v + ', approvals restart.'); o._by = ME.name; o._at = nowIso();
+    Store.save('sales', s._id, o).then(function () { toast('Version ' + o.v + ' sent for approval'); }, err);
+  });
+}
+function slVote(s, decision) {
+  var me = myEmail(), id = s._id + '_' + s.v + '_' + me;
+  var box = $('slCmt'), cmt = box ? box.value.trim().slice(0, 500) : '';
+  if (decision === 'reject' && !cmt) return toast('Please write the reason for rejecting.');
+  ask((decision === 'approve' ? 'Approve' : 'Reject') + ' ' + s._id + ' version ' + s.v + ' as ' + ME.name + '? Your decision is recorded with your account and the time, and cannot be changed for this version.', decision === 'approve' ? 'Approve' : 'Reject').then(function (y) {
+    if (!y) return;
+    Store.save('approvals', id, {sale: s._id, v: s.v, email: me, name: ME.name, decision: decision, comment: cmt, at: nowIso()}).then(function () { toast('Your decision is recorded'); render(); }, err);
+  });
+}
+function slSave(s, patch, logText) {
+  var o = JSON.parse(JSON.stringify(s)); delete o._id; Object.assign(o, patch); if (logText) slLog(o, logText); o._by = ME.name; o._at = nowIso();
+  return Store.save('sales', s._id, o);
+}
+function vSales(el) {
+  var list = rows('sales').sort(function (a, b) { return String(b._at || '').localeCompare(String(a._at || '')); });
+  var shown = list.filter(function (s) { var st = slStage(s); return slFilter === 'all' ? true : slFilter === 'mine' ? slWaitingForMe().indexOf(s) >= 0 : (st !== 'done' && st !== 'cancelled'); });
+  if (slOpen && !CACHE.sales[slOpen]) slOpen = null;
+  var cur = slOpen ? CACHE.sales[slOpen] : null;
+  el.innerHTML = '<div class="pc-grid sl"><div><div class="tabs">' + [['open', 'Open'], ['mine', 'Waiting for me'], ['all', 'All']].map(function (f) { return '<button class="tab' + (slFilter === f[0] ? ' on' : '') + '" data-sf="' + f[0] + '">' + f[1] + (f[0] === 'mine' ? '<span class="c">' + slWaitingForMe().length + '</span>' : '') + '</button>'; }).join('') + '</div>' +
+    '<div class="card list">' + (shown.length ? shown.map(function (s) { var t = slTotals(s.snap), st = slStage(s); return '<div class="it' + (s._id === slOpen ? ' on' : '') + '" data-sl="' + esc(s._id) + '"><div style="flex:1;min-width:0"><div class="t">' + esc(s._id) + ' · ' + esc(s.title) + '</div><div class="small muted">' + esc(s.customer || '–') + ' · ' + money(t.sub) + ' SAR excl. VAT</div><div class="small"><span class="pill st-' + st + '">' + esc(SL_STAGE_LABEL[st]) + '</span></div></div></div>'; }).join('') : '<div class="empty">' + (slFilter === 'mine' ? 'Nothing is waiting for your approval.' : 'No sales yet. In Pricing, save a sheet and press "Send for partner approval".') + '</div>') + '</div>' +
+    '<p class="small muted" style="margin-top:10px">A sale starts from a saved pricing sheet (Pricing, then "Send for partner approval").</p></div>' +
+    '<div id="slD">' + (cur ? slDetail(cur) : '<div class="card"><h3>How it works</h3><ol class="small" style="line-height:1.8;margin:0;padding-left:18px">' + SL_STEPS.map(function (x) { return '<li>' + esc(x[1]) + '</li>'; }).join('') + '</ol><p class="small muted">Approval rule now: the partner who sends the sheet does not vote, and ' + slRequired({proposer: myEmail()}) + ' of the other partners must approve. A price change after approval starts a new version, and approvals start again.</p></div>') + '</div></div>';
+  el.querySelectorAll('[data-sf]').forEach(function (b) { b.onclick = function () { slFilter = b.dataset.sf; render(); }; });
+  el.querySelectorAll('[data-sl]').forEach(function (d) { d.onclick = function () { slOpen = d.dataset.sl; render(); }; });
+  if (cur) slBind(cur);
+}
+function slField(id, label, val, type, extra) { return '<div' + (type === 'textarea' ? ' class="wide"' : '') + '><label for="' + id + '">' + label + '</label>' + (type === 'textarea' ? '<textarea id="' + id + '"' + (extra || '') + '>' + esc(val) + '</textarea>' : type === 'select' ? '<select id="' + id + '">' + extra.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' : '<input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(val) + '">') + '</div>'; }
+function slDetail(s) {
+  var V = slVotes(s), st = slStage(s), t = slTotals(s.snap), me = myEmail(), idx = SL_STEPS.map(function (x) { return x[0]; }).indexOf(st);
+  if (st === 'done') idx = SL_STEPS.length;
+  var h = '<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:0"><h3 style="margin:0">' + esc(s._id) + ' · ' + esc(s.title) + '</h3><div class="small muted">' + esc(s.customer || 'No customer named') + ' · sent by ' + esc(s.proposerName || '') + ' on ' + esc(s.created || '') + ' · version ' + s.v + '</div></div>' +
+    '<div style="text-align:right"><div class="pc-big" style="font-size:22px">' + money(t.sub) + ' SAR</div><div class="small muted">' + money(t.gross) + ' SAR with VAT ' + s.snap.vatPct + '%</div></div></div>' +
+    '<div class="sl-steps">' + SL_STEPS.map(function (x, i) { return '<span class="' + (i < idx ? 'ok' : i === idx ? 'now' : '') + '">' + (i < idx ? '✓ ' : '') + esc(x[1]) + '</span>'; }).join('') + '</div>' +
+    (s.cancelled ? '<div class="msg err">Cancelled: ' + esc(s.cancelled.reason || '') + '</div>' : '') + '</div>';
+  // items (internal view shows cost too)
+  h += '<div class="card" style="margin-top:12px"><h3>Items (selling prices, SAR)</h3><div class="tw"><table><thead><tr><th>#</th><th>Product</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit price</th><th style="text-align:right">Total</th></tr></thead><tbody>' +
+    s.snap.items.map(function (i, k) { return '<tr><td>' + (k + 1) + '</td><td style="white-space:normal">' + esc(i.product) + (i.code ? ' <span class="small muted">' + esc(i.code) + '</span>' : '') + '</td><td style="text-align:right">' + esc(i.qty) + '</td><td style="text-align:right">' + money(i.unit) + '</td><td style="text-align:right">' + money(i.total) + '</td></tr>'; }).join('') +
+    '</tbody></table></div><div class="small muted" style="margin-top:6px">Internal: total cost ' + money(s.snap.cost) + ' SAR · profit ' + money(t.sub - s.snap.cost) + ' SAR (' + (t.sub ? Math.round((t.sub - s.snap.cost) / t.sub * 1000) / 10 : 0) + '% margin). Cost and margin never appear on customer documents.</div>' +
+    (!s.cancelled && !s.invoice ? '<div style="margin-top:8px"><button class="btn sec sm" id="slSync">Update prices from the pricing sheet</button> <button class="btn sec sm" id="slOpenPc">Open pricing sheet</button></div>' : '') + '</div>';
+  // approvals
+  h += '<div class="card" style="margin-top:12px"><h3>1. Partner approval (version ' + s.v + ')</h3><div class="small muted">Rule: ' + esc(s.proposerName || 'the proposer') + ' sent it and does not vote. ' + V.req + ' of ' + V.others.length + ' other partners must approve. Each decision is saved with the partner\u2019s own signed-in account.</div><table style="margin-top:8px"><tbody>' +
+    V.others.map(function (p) { var a = V.map[p.email.toLowerCase()]; return '<tr><td>' + esc(p.name) + '</td><td>' + (a ? '<span class="pill ' + (a.decision === 'approve' ? 'v-verified' : 'v-conflictinginfo') + '">' + (a.decision === 'approve' ? 'Approved' : 'Rejected') + '</span> <span class="small muted">' + fmtTime(a.at) + (a.comment ? ' · ' + esc(a.comment) : '') + '</span>' : '<span class="small muted">waiting</span>') + '</td></tr>'; }).join('') + '</tbody></table>' +
+    (V.state === 'approved' ? '<div class="msg ok">Approved by ' + V.yes + ' partner' + (V.yes === 1 ? '' : 's') + '.</div>' : V.state === 'rejected' ? '<div class="msg err">Rejected. Change the pricing sheet and press "Update prices" to start a new version.</div>' : '') +
+    (V.others.some(function (p) { return p.email.toLowerCase() === me; }) && !V.map[me] && !s.cancelled ? '<div style="margin-top:10px"><textarea id="slCmt" placeholder="Comment (needed if you reject)" style="min-height:54px"></textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="slYes">Approve</button><button class="btn danger" id="slNo">Reject</button></div></div>' : '') +
+    (String(s.proposer).toLowerCase() === me && V.state === 'pending' ? '<p class="small muted">You sent this sheet, so you do not vote on it.</p>' : '') + '</div>';
+  if (V.state !== 'approved' || s.cancelled) return h + slLogHtml(s) + slCancelHtml(s);
+  // quotation
+  var q = s.quote || {}, set = slSettings();
+  h += '<div class="card" style="margin-top:12px"><h3>2. Quotation for the customer' + (s.quote ? ' · ' + esc(q.no) : '') + '</h3>' + (s.quote ? '<div class="small muted">Issued ' + esc(q.date) + ' by ' + esc(q.by) + ', valid ' + esc(q.validDays) + ' days.</div>' : '') +
+    '<div class="fgrid">' + slField('qCust', 'Customer (as on the quotation)', q.customer || String(s.customer || '').replace(/^CUS-\d+\s+–\s+/, ''), 'text') + slField('qAttn', 'Attention / contact', q.attn || '', 'text') +
+    slField('qValid', 'Valid for (days)', q.validDays || set.validDays || '30', 'number') + slField('qDel', 'Delivery', q.delivery || set.delivery || '', 'text') +
+    slField('qPay', 'Payment terms', q.payment || set.payment || '', 'text') + slField('qWar', 'Warranty', q.warranty || set.warranty || '', 'text') +
+    slField('qNotes', 'Notes on the quotation', q.notes != null ? q.notes : '', 'textarea') + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (!s.custOk ? '<button class="btn" id="qIssue">' + (s.quote ? 'Save quotation changes' : 'Issue quotation number') + '</button>' : '') + (s.quote ? '<button class="btn teal" id="qPdf">Quotation PDF</button>' : '') + '</div>' +
+    '<p class="small muted" style="margin:8px 0 0">The quotation shows selling prices, VAT and terms only. Company CR, VAT number and bank details come from Sales settings (Tools).</p></div>';
+  if (!s.quote) return h + slLogHtml(s) + slCancelHtml(s);
+  // customer approval
+  var c = s.custOk;
+  h += '<div class="card" style="margin-top:12px"><h3>3. Customer approval</h3>' + (c ? '<div class="msg ok">Approved by the customer on ' + esc(c.date) + ' (' + esc(c.method) + (c.ref ? ', ref ' + esc(c.ref) : '') + '). Recorded by ' + esc(c.by) + '.' + (c.link ? ' <a target="_blank" rel="noopener" href="' + esc(c.link) + '">Open document</a>' : '') + '</div>' :
+    '<div class="fgrid">' + slField('cDate', 'Date of customer approval', today(), 'date') + slField('cMethod', 'How', 'Purchase order (PO)', 'select', ['Purchase order (PO)', 'Signed quotation', 'Email', 'Tender award letter', 'Other']) + slField('cRef', 'PO / reference number', '', 'text') + slField('cLink', 'Link to the document (OneDrive)', '', 'text') + '</div><button class="btn" id="cSave" style="margin-top:10px">Record customer approval</button>') + '</div>';
+  if (!c) return h + slLogHtml(s) + slCancelHtml(s);
+  // contract
+  var k = s.contract;
+  h += '<div class="card" style="margin-top:12px"><h3>4. Contract' + (k ? ' · ' + esc(k.no) : '') + '</h3><div class="msg info">The contract text is a draft for legal review. Have it checked before anyone signs.</div>' +
+    '<div class="fgrid">' + slField('kText', 'Contract text (draft)', (k && k.text) || slContractText(s), 'textarea', ' style="min-height:260px;font-family:inherit"') + slField('kSigned', 'Date signed by both parties (leave empty until signed)', (k && k.signed) || '', 'date') + slField('kLink', 'Link to the signed contract (OneDrive)', (k && k.link) || '', 'text') + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (!s.gr ? '<button class="btn" id="kSave">' + (k ? 'Save contract' : 'Create contract number') + '</button>' : '') + (k ? '<button class="btn teal" id="kPdf">Contract PDF (draft)</button>' : '') + '</div></div>';
+  if (!k || !k.signed) return h + slLogHtml(s) + slCancelHtml(s);
+  // GR
+  var g = s.gr;
+  h += '<div class="card" style="margin-top:12px"><h3>5. GR (goods receipt)</h3>' + (g ? '<div class="msg ok">GR ' + esc(g.no) + ' on ' + esc(g.date) + ' · issued by ' + esc(g.issuer) + (g.ref ? ' · ref ' + esc(g.ref) : '') + ' · recorded by ' + esc(g.by) + (g.note ? '<br>' + esc(g.note) : '') + (g.link ? ' <a target="_blank" rel="noopener" href="' + esc(g.link) + '">Open</a>' : '') + '</div>' :
+    '<div class="fgrid">' + slField('gDate', 'GR date', today(), 'date') + slField('gIssuer', 'Issued by', 'WELABS (goods received from the supplier)', 'select', ['WELABS (goods received from the supplier)', 'Customer']) + slField('gRef', 'GR number from the customer, or supplier delivery reference', '', 'text') + slField('gLink', 'Link to the document (OneDrive)', '', 'text') + slField('gNote', 'Notes (missing or damaged items)', '', 'textarea') + '</div><button class="btn" id="gSave" style="margin-top:10px">Record GR</button>') + '</div>';
+  if (!g) return h + slLogHtml(s) + slCancelHtml(s);
+  // delivery / MIR
+  var d = s.delivery;
+  h += '<div class="card" style="margin-top:12px"><h3>6. MIR or delivery note</h3>' + (d ? '<div class="msg ok">' + esc(d.type) + ' ' + esc(d.no) + ' on ' + esc(d.date) + (d.receiver ? ', received by ' + esc(d.receiver) : '') + ' · recorded by ' + esc(d.by) + (d.link ? ' <a target="_blank" rel="noopener" href="' + esc(d.link) + '">Open</a>' : '') + '</div><button class="btn teal sm" id="dPdf">Delivery note PDF</button>' :
+    '<div><button class="btn sec sm" id="dPdf">Print a WELABS delivery note for the customer to sign</button></div><div class="fgrid" style="margin-top:10px">' + slField('dType', 'Document', 'Delivery note (signed by the customer)', 'select', ['Delivery note (signed by the customer)', 'MIR (material inspection report)']) + slField('dNo', 'Number on the document (empty = WELABS delivery note number)', '', 'text') + slField('dDate', 'Date', today(), 'date') + slField('dRecv', 'Received / inspected by', '', 'text') + slField('dLink', 'Link to the signed document (OneDrive)', '', 'text') + '</div><button class="btn" id="dSave" style="margin-top:10px">Record delivery</button>') + '</div>';
+  if (!d) return h + slLogHtml(s) + slCancelHtml(s);
+  // invoice
+  var iv = s.invoice;
+  h += '<div class="card" style="margin-top:12px"><h3>7. Invoice' + (iv ? ' · ' + esc(iv.no) : '') + '</h3><div class="msg info">The hub prints a draft invoice to check the figures. In Saudi Arabia the official tax invoice must come from a ZATCA-compliant e-invoicing system (Fatoora), with the WELABS VAT number and QR code. Enter that system\u2019s invoice number below.</div>' +
+    (iv ? '<div class="small">Draft ' + esc(iv.no) + ' made ' + esc(iv.date) + ' by ' + esc(iv.by) + (iv.zatcaNo ? ' · tax invoice ' + esc(iv.zatcaNo) : '') + '</div>' : '') +
+    '<div class="fgrid">' + slField('iDue', 'Payment due date', (iv && iv.due) || '', 'date') + slField('iZ', 'Tax invoice number from the e-invoicing system', (iv && iv.zatcaNo) || '', 'text') + slField('iLink', 'Link to the tax invoice (OneDrive)', (iv && iv.link) || '', 'text') + slField('iPaid', 'Date paid', (iv && iv.paid) || '', 'date') + '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="iSave">' + (iv ? 'Save invoice details' : 'Create invoice draft') + '</button>' + (iv ? '<button class="btn teal" id="iPdf">Invoice draft PDF</button>' : '') + '</div></div>';
+  return h + slLogHtml(s) + slCancelHtml(s);
+}
+function slLogHtml(s) { return '<div class="card" style="margin-top:12px"><h3>History</h3>' + (s.log || []).slice().reverse().map(function (l) { return '<div class="small"><b>' + fmtTime(l.at) + '</b> · ' + esc(l.by) + ': ' + esc(l.text) + '</div>'; }).join('') + '</div>'; }
+function slCancelHtml(s) { return s.cancelled || s.invoice ? '' : '<div style="margin-top:12px"><button class="btn sec sm" id="slCancel">Cancel this sale</button></div>'; }
+function slBind(s) {
+  function v(id) { var e = $(id); return e ? e.value.trim() : ''; }
+  function link(x) { return /^https:\/\//.test(x) ? x : ''; }
+  if ($('slYes')) $('slYes').onclick = function () { slVote(s, 'approve'); };
+  if ($('slNo')) $('slNo').onclick = function () { slVote(s, 'reject'); };
+  if ($('slSync')) $('slSync').onclick = function () { slResync(s); };
+  if ($('slOpenPc')) $('slOpenPc').onclick = function () { var p = CACHE.pricing[s.pricingId]; if (!p) return toast('The pricing sheet was deleted.'); PC = pcUpgrade(p); pcId = s.pricingId; go('pricing'); };
+  if ($('slCancel')) $('slCancel').onclick = function () { ask('Cancel ' + s._id + '? It stays in the list under All.', 'Cancel sale').then(function (y) { if (y) slSave(s, {cancelled: {at: nowIso(), by: ME.name, reason: 'Cancelled by ' + ME.name}}, 'Sale cancelled.').then(function () { toast('Cancelled'); }, err); }); };
+  function quoteData() { return {customer: v('qCust'), attn: v('qAttn'), validDays: v('qValid') || '30', delivery: v('qDel'), payment: v('qPay'), warranty: v('qWar'), notes: v('qNotes')}; }
+  if ($('qIssue')) $('qIssue').onclick = function () {
+    var q = quoteData(); if (!q.customer) return toast('Please fill in the customer.');
+    if (s.quote) return slSave(s, {quote: Object.assign({}, s.quote, q)}, 'Quotation ' + s.quote.no + ' details changed.').then(function () { toast('Saved'); }, err);
+    slNo('quote').then(function (no) { return slSave(s, {quote: Object.assign(q, {no: no, date: today(), by: ME.name, v: s.v})}, 'Quotation ' + no + ' issued.').then(function () { toast('Quotation ' + no + ' issued'); }); }).catch(err);
+  };
+  if ($('qPdf')) $('qPdf').onclick = function () { slPrint(s, 'quote'); };
+  if ($('cSave')) $('cSave').onclick = function () { var c = {date: v('cDate'), method: v('cMethod'), ref: v('cRef'), link: link(v('cLink')), by: ME.name, at: nowIso()}; if (!c.date) return toast('Please enter the date.'); slSave(s, {custOk: c}, 'Customer approval recorded (' + c.method + (c.ref ? ' ' + c.ref : '') + ').').then(function () { toast('Customer approval recorded'); }, err); };
+  if ($('kSave')) $('kSave').onclick = function () {
+    var k = {text: $('kText').value, signed: v('kSigned'), link: link(v('kLink'))};
+    if (s.contract) return slSave(s, {contract: Object.assign({}, s.contract, k)}, k.signed && !s.contract.signed ? 'Contract ' + s.contract.no + ' signed on ' + k.signed + '.' : 'Contract ' + s.contract.no + ' changed.').then(function () { toast('Contract saved'); }, err);
+    slNo('contract').then(function (no) { k.no = no; k.date = today(); k.by = ME.name; k.text = k.text.replace(/\[contract number\]/g, no); return slSave(s, {contract: k}, 'Contract ' + no + ' created (draft).').then(function () { toast('Contract ' + no + ' created'); }); }).catch(err);
+  };
+  if ($('kPdf')) $('kPdf').onclick = function () { slPrint(s, 'contract'); };
+  if ($('gSave')) $('gSave').onclick = function () { slNo('gr').then(function (no) { var g = {no: no, date: v('gDate'), issuer: v('gIssuer'), ref: v('gRef'), link: link(v('gLink')), note: v('gNote'), by: ME.name}; return slSave(s, {gr: g}, 'GR ' + no + ' recorded.').then(function () { toast('GR recorded'); }); }).catch(err); };
+  if ($('dPdf')) $('dPdf').onclick = function () { (s.dnNo ? Promise.resolve(s.dnNo) : slNo('dn').then(function (no) { return slSave(s, {dnNo: no}, 'Delivery note ' + no + ' printed.').then(function () { s.dnNo = no; return no; }); })).then(function () { slPrint(CACHE.sales[s._id] || s, 'dn'); }).catch(err); };
+  if ($('dSave')) $('dSave').onclick = function () { var dType = v('dType').indexOf('MIR') === 0 ? 'MIR' : 'Delivery note'; var no = v('dNo') || s.dnNo || ''; if (!no) return toast('Please enter the document number, or print the WELABS delivery note first.'); var d = {type: dType, no: no, date: v('dDate'), receiver: v('dRecv'), link: link(v('dLink')), by: ME.name}; slSave(s, {delivery: d}, dType + ' ' + no + ' recorded. The invoice can now be made.').then(function () { toast('Delivery recorded'); }, err); };
+  if ($('iSave')) $('iSave').onclick = function () {
+    var i = {due: v('iDue'), zatcaNo: v('iZ'), link: link(v('iLink')), paid: v('iPaid')};
+    if (s.invoice) return slSave(s, {invoice: Object.assign({}, s.invoice, i)}, 'Invoice ' + s.invoice.no + ' details changed' + (i.paid && !s.invoice.paid ? ', paid on ' + i.paid : '') + '.').then(function () { toast('Saved'); }, err);
+    slNo('invoice').then(function (no) { i.no = no; i.date = today(); i.by = ME.name; return slSave(s, {invoice: i}, 'Invoice draft ' + no + ' created.').then(function () { toast('Invoice draft ' + no + ' created'); }); }).catch(err);
+  };
+  if ($('iPdf')) $('iPdf').onclick = function () { slPrint(s, 'invoice'); };
+}
+function slContractText(s) {
+  var t = slTotals(s.snap), q = s.quote || {}, c = s.custOk || {}, co = slSettings();
+  return 'DRAFT FOR LEGAL REVIEW – NOT SIGNED\n\nSupply agreement no. [contract number]\n\nThis agreement is made on [date] between:\n1. ' + (co.legalName || 'WELABS [legal name]') + ', CR ' + (co.cr || '[CR number]') + ', ' + (co.address || '[address]') + ' ("the Supplier"); and\n2. ' + (q.customer || s.customer || '[customer]') + ' ("the Buyer").\n\n' +
+    '1. Scope. The Supplier will supply the items in quotation ' + (q.no || '') + ' dated ' + (q.date || '') + ', accepted by the Buyer by ' + (c.method || '') + (c.ref ? ' ' + c.ref : '') + ' on ' + (c.date || '') + '.\n' +
+    '2. Price. ' + money(t.sub) + ' SAR excluding VAT; VAT ' + s.snap.vatPct + '% ' + money(t.vat) + ' SAR; total ' + money(t.gross) + ' SAR.\n' +
+    '3. Delivery. ' + (q.delivery || '[delivery time and place]') + '. Delivery is proven by a delivery note signed by the Buyer or by the Buyer\u2019s MIR.\n' +
+    '4. Payment. ' + (q.payment || '[payment terms]') + ', against the Supplier\u2019s tax invoice issued after delivery.\n' +
+    '5. Warranty. ' + (q.warranty || '[warranty]') + '.\n' +
+    '6. Inspection and acceptance. The Buyer inspects the goods within [number] days of delivery and reports any shortage or defect in writing.\n' +
+    '7. Governing law. The laws of the Kingdom of Saudi Arabia. Disputes go to the competent courts in [city].\n\n' +
+    'For the Supplier: name, title, signature, date\nFor the Buyer: name, title, signature, date';
+}
+function slPrint(s, kind) {
+  var w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site to create the PDF.');
+  var t = slTotals(s.snap), q = s.quote || {}, co = slSettings(), logo = esc(document.querySelector('link[rel=icon]').href);
+  var title = {quote: 'Quotation', contract: 'Supply agreement (draft)', dn: 'Delivery note', invoice: 'Invoice (draft)'}[kind];
+  var no = {quote: q.no, contract: s.contract && s.contract.no, dn: s.dnNo, invoice: s.invoice && s.invoice.no}[kind];
+  var dt = {quote: q.date, contract: s.contract && s.contract.date, dn: today(), invoice: s.invoice && s.invoice.date}[kind];
+  var coLines = [co.legalName || 'WELABS', co.address, co.cr ? 'CR ' + co.cr : '', co.vat ? 'VAT no. ' + co.vat : '', co.phone, co.email].filter(Boolean).map(esc).join('<br>');
+  var css = '@page{size:A4;margin:14mm}body{font-family:"Segoe UI",Arial,sans-serif;color:#1B2433;font-size:11.5px;margin:0}h1{font-size:22px;color:#0B2E58;margin:0}.hd{display:flex;justify-content:space-between;border-bottom:3px solid #0B2E58;padding-bottom:10px;margin-bottom:12px}.hd img{height:52px}table{border-collapse:collapse;width:100%}th{background:#0B2E58;color:#fff;text-align:left;padding:6px;font-size:10.5px}td{padding:6px;border-bottom:1px solid #DCE3EC;vertical-align:top}.n{text-align:right;white-space:nowrap}.two{display:flex;gap:24px;margin:10px 0}.two>div{flex:1}.tot td{border:0;padding:3px 6px}.tot tr.g td{font-weight:700;font-size:13px;border-top:2px solid #0B2E58}.box{border:1px solid #DCE3EC;border-radius:6px;padding:8px 10px}.warn{border:2px solid #E5484D;color:#B42318;padding:8px 10px;border-radius:6px;font-weight:600;margin:8px 0}.sig td{height:46px;border:1px solid #DCE3EC}.small{color:#5D6B80;font-size:10px}pre{white-space:pre-wrap;font-family:inherit;font-size:11.5px;line-height:1.55}.btn{position:fixed;top:10px;right:10px;background:#0AA3AE;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}@media print{.btn{display:none}}';
+  var head = '<button class="btn" onclick="print()">Save as PDF / Print</button><div class="hd"><div><h1>' + esc(title) + '</h1><div style="margin-top:4px;font-size:13px"><b>No. ' + esc(no || '') + '</b> · Date ' + esc(dt || '') + '</div></div><div style="text-align:right"><img src="' + logo + '" alt="WELABS"><div class="small">' + coLines + '</div></div></div>';
+  var to = '<div class="two"><div class="box"><b>To</b><br>' + esc(q.customer || s.customer || '') + (q.attn ? '<br>Attn: ' + esc(q.attn) : '') + '</div><div class="box"><b>Reference</b><br>' + (kind !== 'quote' && q.no ? 'Quotation ' + esc(q.no) + '<br>' : '') + (s.custOk && s.custOk.ref ? 'Customer ref ' + esc(s.custOk.ref) + '<br>' : '') + (kind === 'invoice' && s.delivery ? esc(s.delivery.type) + ' ' + esc(s.delivery.no) + ' (' + esc(s.delivery.date) + ')<br>' : '') + (kind === 'quote' ? 'Valid for ' + esc(q.validDays || '30') + ' days' : '') + '</div></div>';
+  var showPrice = kind !== 'dn';
+  var items = '<table><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th>' + (showPrice ? '<th class="n">Unit price (SAR)</th><th class="n">Total (SAR)</th>' : '<th class="n">Received qty</th><th>Remarks</th>') + '</tr></thead><tbody>' +
+    s.snap.items.map(function (i, k) { return '<tr><td>' + (k + 1) + '</td><td>' + esc(i.product) + (i.code ? ' <span class="small">(' + esc(i.code) + ')</span>' : '') + '</td><td class="n">' + esc(i.qty) + '</td>' + (showPrice ? '<td class="n">' + money(i.unit) + '</td><td class="n">' + money(i.total) + '</td>' : '<td></td><td></td>') + '</tr>'; }).join('') + '</tbody></table>';
+  var totals = showPrice ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><table class="tot" style="width:auto"><tr><td>Subtotal excl. VAT</td><td class="n">' + money(t.sub) + ' SAR</td></tr><tr><td>VAT ' + s.snap.vatPct + '%</td><td class="n">' + money(t.vat) + ' SAR</td></tr><tr class="g"><td>Total incl. VAT</td><td class="n">' + money(t.gross) + ' SAR</td></tr></table></div>' : '';
+  var body = '';
+  if (kind === 'quote') body = to + items + totals + '<div class="box" style="margin-top:12px"><b>Terms</b><br>' + [q.delivery ? 'Delivery: ' + esc(q.delivery) : '', q.payment ? 'Payment: ' + esc(q.payment) : '', q.warranty ? 'Warranty: ' + esc(q.warranty) : '', 'Prices in Saudi riyals. This quotation is valid for ' + esc(q.validDays || '30') + ' days from its date.', q.notes ? esc(q.notes).replace(/\n/g, '<br>') : ''].filter(Boolean).join('<br>') + '</div>' + '<table class="sig" style="margin-top:16px"><tr><th>For WELABS</th><th>Accepted by the customer (name, signature, stamp, date)</th></tr><tr><td></td><td></td></tr></table>';
+  if (kind === 'contract') body = '<div class="warn">DRAFT FOR LEGAL REVIEW. Not valid until reviewed and signed by both parties.</div><pre>' + esc((s.contract && s.contract.text || '').replace(/\[date\]/g, s.contract && s.contract.signed || '[date]')) + '</pre><h3 style="color:#0B2E58">Schedule 1: Items</h3>' + items + totals;
+  if (kind === 'dn') body = to + items + '<table class="sig" style="margin-top:16px"><tr><th>Delivered by (WELABS)</th><th>Received by the customer (name, signature, stamp, date)</th></tr><tr><td></td><td></td></tr></table><p class="small">Please check the items on delivery and note any shortage or damage above.</p>';
+  if (kind === 'invoice') body = '<div class="warn">DRAFT for checking figures. This is not a tax invoice. The tax invoice is issued from WELABS\u2019 ZATCA-compliant e-invoicing system' + (s.invoice && s.invoice.zatcaNo ? ' (no. ' + esc(s.invoice.zatcaNo) + ')' : '') + '.</div>' + to + items + totals + '<div class="box" style="margin-top:12px">' + ([s.invoice && s.invoice.due ? 'Payment due: ' + esc(s.invoice.due) : '', co.bank ? 'Bank: ' + esc(co.bank) : '', co.iban ? 'IBAN: ' + esc(co.iban) : ''].filter(Boolean).join('<br>') || 'Payment details: see the tax invoice.') + '</div>';
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(title + ' ' + (no || '')) + '</title><style>' + css + '</style></head><body>' + head + body + '<p class="small" style="margin-top:14px">' + esc(s._id) + ' · version ' + s.v + '</p></body></html>';
+  w.document.open(); w.document.write(html); w.document.close();
+}
+function slSettingsCard(isAdmin) {
+  var co = slSettings();
+  return '<div class="card" style="margin-top:14px"><h3>Sales settings</h3><div class="small muted">Used on quotations, contracts, delivery notes and invoice drafts. Leave a field empty until the detail is official.</div><div class="fgrid">' +
+    [['ssReq', 'Approvals needed (proposer does not vote)', co.required || '2', 'number'], ['ssName', 'Company legal name', co.legalName || '', 'text'], ['ssCr', 'CR number', co.cr || '', 'text'], ['ssVat', 'VAT number', co.vat || '', 'text'], ['ssAddr', 'Address', co.address || '', 'text'], ['ssPh', 'Phone', co.phone || '', 'text'], ['ssEm', 'Email', co.email || '', 'text'], ['ssBank', 'Bank name', co.bank || '', 'text'], ['ssIban', 'IBAN', co.iban || '', 'text'], ['ssVal', 'Default quotation validity (days)', co.validDays || '30', 'number'], ['ssDel', 'Default delivery terms', co.delivery || '', 'text'], ['ssPay', 'Default payment terms', co.payment || '', 'text'], ['ssWar', 'Default warranty', co.warranty || '', 'text']].map(function (f) { return slField(f[0], f[1], f[2], f[3]); }).join('') +
+    '</div>' + (isAdmin ? '' : '<div class="small muted">Only Ahmed (admin) can change the number of approvals needed.</div>') + '<button class="btn" id="ssSave" style="margin-top:10px">Save sales settings</button></div>';
+}
+function slSettingsBind(isAdmin) {
+  if (!$('ssSave')) return; if (!isAdmin) $('ssReq').readOnly = true;
+  $('ssSave').onclick = function () { function v(id) { return $(id).value.trim(); } var o = {required: isAdmin ? v('ssReq') : (slSettings().required || '2'), legalName: v('ssName'), cr: v('ssCr'), vat: v('ssVat'), address: v('ssAddr'), phone: v('ssPh'), email: v('ssEm'), bank: v('ssBank'), iban: v('ssIban'), validDays: v('ssVal'), delivery: v('ssDel'), payment: v('ssPay'), warranty: v('ssWar'), _by: ME.name, _at: nowIso()}; Store.save('meta', 'sales', o).then(function () { toast('Sales settings saved'); }, err); };
 }
 
 /* ---------- add supplier / catalogue ---------- */
@@ -1033,6 +1267,7 @@ function vTools(el) {
     var od = $('sOD').value.trim(); if (od && !/^https:\/\//.test(od)) return toast('The link must start with https://');
     Store.save('meta', 'links', {onedrive: od, extra: ex, _by: ME.name, _at: nowIso()}).then(function () { toast('Settings saved'); }, err);
   };
+  el.insertAdjacentHTML('beforeend', slSettingsCard(isAdmin)); slSettingsBind(isAdmin);
 }
 
 /* ---------- start ---------- */
