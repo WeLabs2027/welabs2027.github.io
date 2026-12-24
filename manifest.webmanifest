@@ -37,6 +37,17 @@
   {
    "name": "Quote list",
    "url": "en/quote/"
+  },
+  {
+   "name": "Partners hub",
+   "url": "hub/",
+   "icons": [
+    {
+     "src": "assets/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
   }
  ]
 }
