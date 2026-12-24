@@ -665,6 +665,19 @@ html.fs2 .pcard p,html.fs2 .ps li,html.fs2 .svc li,html.fs3 .pcard p,html.fs3 .p
 .dsknote{display:flex;gap:16px;align-items:center;justify-content:center;background:#FFF4D6;color:#5A4300;font-size:26px;line-height:1.4;padding:18px 24px;border-bottom:2px solid #F0C44C;font-weight:600}
 .dsknote button{border:0;background:none;font-size:40px;line-height:1;cursor:pointer;color:#5A4300}
 
+img.pphoto{display:block;width:100%;object-fit:contain;mix-blend-mode:multiply}
+.pcard .pimg img.pphoto{height:132px;padding:6px 0}
+.pdimg img.pphoto{height:340px;padding:18px}
+.ctile .cimg img.pphoto{height:110px}
+.refpromo .cimg img.pphoto{height:70px}
+@media (max-width:760px){
+  .pcard .pimg img.pphoto{height:104px}
+  .mimg img.pphoto{height:92px}
+  .ccirc span img.pphoto{width:46px;height:46px;border-radius:50%}
+  .ban .bart img.pphoto{height:80px}
+  .pdimg img.pphoto{height:260px}
+}
+
 .pgrid{align-items:stretch}
 .prod{display:flex;flex-direction:column;padding:0;overflow:hidden}
 .prod .pimg{background:linear-gradient(180deg,#F3F8FD,#E9F2FB);border-bottom:1px solid var(--line);padding:14px 18px 6px}
