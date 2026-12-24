@@ -945,7 +945,17 @@ var SL_STEPS = [
   ['approval', 'Partner approval'], ['quote', 'Quotation'], ['customer', 'Customer approval'], ['contract', 'Contract'],
   ['gr', 'GR'], ['delivery', 'MIR / delivery note'], ['invoice', 'Invoice']
 ];
-var slOpen = null, slFilter = 'open';
+var slOpen = null, slFilter = 'open', slDoc = '', slJump = '';
+var SL_DOCS = [['', 'Sales (all steps)'], ['quote', 'Quotations'], ['contract', 'Contracts'], ['gr', 'GR'], ['delivery', 'MIR / delivery notes'], ['invoice', 'Invoices']];
+function slDocRows(kind) {
+  var out = [];
+  rows('sales').forEach(function (s) {
+    var st = slStage(s), t = slTotals(s.snap), d = kind === 'delivery' ? s.delivery : s[kind], cust = (s.quote && s.quote.customer) || String(s.customer || '').replace(/^CUS-\d+\s+–\s+/, '');
+    if (d && (kind !== 'contract' || d.no)) out.push({s: s, no: (kind === 'delivery' ? d.type + ' ' : '') + d.no, date: d.date || '', cust: cust, amt: t.gross, status: kind === 'contract' ? (d.signed ? 'Signed ' + d.signed : 'Draft, not signed') : kind === 'invoice' ? (d.paid ? 'Paid ' + d.paid : d.zatcaNo ? 'Tax invoice ' + d.zatcaNo : 'Draft') : 'Recorded'});
+    else if (st === kind) out.push({s: s, no: '', date: '', cust: cust, amt: t.gross, status: 'Ready to create'});
+  });
+  return out.sort(function (a, b) { return (a.no ? 1 : 0) - (b.no ? 1 : 0) || String(b.date).localeCompare(String(a.date)) || String(b.no).localeCompare(String(a.no)); });
+}
 function myEmail() { return String(ME && ME.email || '').toLowerCase(); }
 function slSettings() { return CACHE.meta.sales || {}; }
 function slOthers(s) { return HUB.partners.filter(function (p) { return p.email.toLowerCase() !== String(s.proposer || '').toLowerCase(); }); }
@@ -1024,12 +1034,15 @@ function vSales(el) {
   var shown = list.filter(function (s) { var st = slStage(s); return slFilter === 'all' ? true : slFilter === 'mine' ? slWaitingForMe().indexOf(s) >= 0 : (st !== 'done' && st !== 'cancelled'); });
   if (slOpen && !CACHE.sales[slOpen]) slOpen = null;
   var cur = slOpen ? CACHE.sales[slOpen] : null;
-  el.innerHTML = '<div class="pc-grid sl"><div><div class="tabs">' + [['open', 'Open'], ['mine', 'Waiting for me'], ['all', 'All']].map(function (f) { return '<button class="tab' + (slFilter === f[0] ? ' on' : '') + '" data-sf="' + f[0] + '">' + f[1] + (f[0] === 'mine' ? '<span class="c">' + slWaitingForMe().length + '</span>' : '') + '</button>'; }).join('') + '</div>' +
+  var docSel = '<label for="slDoc" class="small" style="display:block;margin-bottom:4px">Show</label><select id="slDoc" style="margin-bottom:10px">' + SL_DOCS.map(function (d) { return '<option value="' + d[0] + '"' + (slDoc === d[0] ? ' selected' : '') + '>' + d[1] + '</option>'; }).join('') + '</select>';
+  var docList = slDoc ? slDocRows(slDoc) : null;
+  el.innerHTML = '<div class="pc-grid sl"><div>' + docSel + (docList ? '<div class="card list">' + (docList.length ? docList.map(function (x) { return '<div class="it' + (x.s._id === slOpen ? ' on' : '') + '" data-sl="' + esc(x.s._id) + '"><div style="flex:1;min-width:0"><div class="t">' + (x.no ? esc(x.no) : '<span style="color:#8A5A00">New: ' + esc(SL_DOCS.filter(function (d) { return d[0] === slDoc; })[0][1].replace(/s$/, '')) + '</span>') + '</div><div class="small muted">' + esc(x.cust || '–') + (x.date ? ' · ' + esc(x.date) : '') + ' · ' + money(x.amt) + ' SAR incl. VAT · ' + esc(x.s._id) + '</div><div class="small"><span class="pill ' + (x.no ? 'st-done' : 'st-approval') + '">' + esc(x.status) + '</span></div></div></div>'; }).join('') : '<div class="empty">None yet. Documents appear here once a sale reaches that step.</div>') + '</div>' : '<div class="tabs">' + [['open', 'Open'], ['mine', 'Waiting for me'], ['all', 'All']].map(function (f) { return '<button class="tab' + (slFilter === f[0] ? ' on' : '') + '" data-sf="' + f[0] + '">' + f[1] + (f[0] === 'mine' ? '<span class="c">' + slWaitingForMe().length + '</span>' : '') + '</button>'; }).join('') + '</div>' +
     '<div class="card list">' + (shown.length ? shown.map(function (s) { var t = slTotals(s.snap), st = slStage(s); return '<div class="it' + (s._id === slOpen ? ' on' : '') + '" data-sl="' + esc(s._id) + '"><div style="flex:1;min-width:0"><div class="t">' + esc(s._id) + ' · ' + esc(s.title) + '</div><div class="small muted">' + esc(s.customer || '–') + ' · ' + money(t.sub) + ' SAR excl. VAT</div><div class="small"><span class="pill st-' + st + '">' + esc(SL_STAGE_LABEL[st]) + '</span></div></div></div>'; }).join('') : '<div class="empty">' + (slFilter === 'mine' ? 'Nothing is waiting for your approval.' : 'No sales yet. In Pricing, save a sheet and press "Send for partner approval".') + '</div>') + '</div>' +
-    '<p class="small muted" style="margin-top:10px">A sale starts from a saved pricing sheet (Pricing, then "Send for partner approval").</p></div>' +
+    '<p class="small muted" style="margin-top:10px">A sale starts from a saved pricing sheet (Pricing, then "Send for partner approval").</p>') + '</div>' +
     '<div id="slD">' + (cur ? slDetail(cur) : '<div class="card"><h3>How it works</h3><ol class="small" style="line-height:1.8;margin:0;padding-left:18px">' + SL_STEPS.map(function (x) { return '<li>' + esc(x[1]) + '</li>'; }).join('') + '</ol><p class="small muted">Approval rule now: the partner who sends the sheet does not vote, and ' + slRequired({proposer: myEmail()}) + ' of the other partners must approve (or any partner confirms manually that the partners approved outside the hub). A price change after approval starts a new version, and approvals start again.</p></div>') + '</div></div>';
   el.querySelectorAll('[data-sf]').forEach(function (b) { b.onclick = function () { slFilter = b.dataset.sf; render(); }; });
-  el.querySelectorAll('[data-sl]').forEach(function (d) { d.onclick = function () { slOpen = d.dataset.sl; render(); if (window.innerWidth <= 860) setTimeout(function () { var x = $('slD'); if (x) x.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 50); }; });
+  $('slDoc').onchange = function () { slDoc = this.value; render(); };
+  el.querySelectorAll('[data-sl]').forEach(function (d) { d.onclick = function () { slOpen = d.dataset.sl; render(); var tg = slDoc ? $('st-' + slDoc) : null; if (tg || window.innerWidth <= 860) setTimeout(function () { var x = tg ? $('st-' + slDoc) : $('slD'); if (x) x.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 50); }; });
   if (cur) slBind(cur);
 }
 function slField(id, label, val, type, extra) { return '<div' + (type === 'textarea' ? ' class="wide"' : '') + '><label for="' + id + '">' + label + '</label>' + (type === 'textarea' ? '<textarea id="' + id + '"' + (extra || '') + '>' + esc(val) + '</textarea>' : type === 'select' ? '<select id="' + id + '">' + extra.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' : '<input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(val) + '">') + '</div>'; }
@@ -1055,7 +1068,7 @@ function slDetail(s) {
   if (V.state !== 'approved' || s.cancelled) return h + slLogHtml(s) + slCancelHtml(s);
   // quotation
   var q = s.quote || {}, set = slSettings();
-  h += '<div class="card" style="margin-top:12px"><h3>2. Quotation for the customer' + (s.quote ? ' · ' + esc(q.no) : '') + '</h3>' + (s.quote ? '<div class="small muted">Issued ' + esc(q.date) + ' by ' + esc(q.by) + ', valid ' + esc(q.validDays) + ' days.</div>' : '') +
+  h += '<div class="card" id="st-quote" style="margin-top:12px"><h3>2. Quotation for the customer' + (s.quote ? ' · ' + esc(q.no) : '') + '</h3>' + (s.quote ? '<div class="small muted">Issued ' + esc(q.date) + ' by ' + esc(q.by) + ', valid ' + esc(q.validDays) + ' days.</div>' : '') +
     '<div class="fgrid">' + slField('qCust', 'Customer (as on the quotation)', q.customer || String(s.customer || '').replace(/^CUS-\d+\s+–\s+/, ''), 'text') + slField('qAttn', 'Attention / contact', q.attn || '', 'text') +
     slField('qValid', 'Valid for (days)', q.validDays || set.validDays || '30', 'number') + slField('qDel', 'Delivery', q.delivery || set.delivery || '', 'text') +
     slField('qPay', 'Payment terms', q.payment || set.payment || '', 'text') + slField('qWar', 'Warranty', q.warranty || set.warranty || '', 'text') +
@@ -1065,28 +1078,28 @@ function slDetail(s) {
   if (!s.quote) return h + slLogHtml(s) + slCancelHtml(s);
   // customer approval
   var c = s.custOk;
-  h += '<div class="card" style="margin-top:12px"><h3>3. Customer approval</h3>' + (c ? '<div class="msg ok">Approved by the customer on ' + esc(c.date) + ' (' + esc(c.method) + (c.ref ? ', ref ' + esc(c.ref) : '') + '). Recorded by ' + esc(c.by) + '.' + (c.link ? ' <a target="_blank" rel="noopener" href="' + esc(c.link) + '">Open document</a>' : '') + '</div>' :
+  h += '<div class="card" id="st-customer" style="margin-top:12px"><h3>3. Customer approval</h3>' + (c ? '<div class="msg ok">Approved by the customer on ' + esc(c.date) + ' (' + esc(c.method) + (c.ref ? ', ref ' + esc(c.ref) : '') + '). Recorded by ' + esc(c.by) + '.' + (c.link ? ' <a target="_blank" rel="noopener" href="' + esc(c.link) + '">Open document</a>' : '') + '</div>' :
     '<div class="fgrid">' + slField('cDate', 'Date of customer approval', today(), 'date') + slField('cMethod', 'How', 'Purchase order (PO)', 'select', ['Purchase order (PO)', 'Signed quotation', 'Email', 'Tender award letter', 'Other']) + slField('cRef', 'PO / reference number', '', 'text') + slField('cLink', 'Link to the document (OneDrive)', '', 'text') + '</div><button class="btn" id="cSave" style="margin-top:10px">Record customer approval</button>') + '</div>';
   if (!c) return h + slLogHtml(s) + slCancelHtml(s);
   // contract
   var k = s.contract;
-  h += '<div class="card" style="margin-top:12px"><h3>4. Contract' + (k ? ' · ' + esc(k.no) : '') + '</h3><div class="msg info">The contract text is a draft for legal review. Have it checked before anyone signs.</div>' +
+  h += '<div class="card" id="st-contract" style="margin-top:12px"><h3>4. Contract' + (k ? ' · ' + esc(k.no) : '') + '</h3><div class="msg info">The contract text is a draft for legal review. Have it checked before anyone signs.</div>' +
     '<div class="fgrid">' + slField('kText', 'Contract text (draft)', (k && k.text) || slContractText(s), 'textarea', ' style="min-height:260px;font-family:inherit"') + slField('kSigned', 'Date signed by both parties (leave empty until signed)', (k && k.signed) || '', 'date') + slField('kLink', 'Link to the signed contract (OneDrive)', (k && k.link) || '', 'text') + '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (!s.gr ? '<button class="btn" id="kSave">' + (k ? 'Save contract' : 'Create contract number') + '</button>' : '') + (k ? '<button class="btn teal" id="kPdf">Contract PDF (draft)</button>' : '') + '</div></div>';
   if (!k || !k.signed) return h + slLogHtml(s) + slCancelHtml(s);
   // GR
   var g = s.gr;
-  h += '<div class="card" style="margin-top:12px"><h3>5. GR (goods receipt)</h3>' + (g ? '<div class="msg ok">GR ' + esc(g.no) + ' on ' + esc(g.date) + ' · issued by ' + esc(g.issuer) + (g.ref ? ' · ref ' + esc(g.ref) : '') + ' · recorded by ' + esc(g.by) + (g.note ? '<br>' + esc(g.note) : '') + (g.link ? ' <a target="_blank" rel="noopener" href="' + esc(g.link) + '">Open</a>' : '') + '</div>' :
+  h += '<div class="card" id="st-gr" style="margin-top:12px"><h3>5. GR (goods receipt)</h3>' + (g ? '<div class="msg ok">GR ' + esc(g.no) + ' on ' + esc(g.date) + ' · issued by ' + esc(g.issuer) + (g.ref ? ' · ref ' + esc(g.ref) : '') + ' · recorded by ' + esc(g.by) + (g.note ? '<br>' + esc(g.note) : '') + (g.link ? ' <a target="_blank" rel="noopener" href="' + esc(g.link) + '">Open</a>' : '') + '</div>' :
     '<div class="fgrid">' + slField('gDate', 'GR date', today(), 'date') + slField('gIssuer', 'Issued by', 'WELABS (goods received from the supplier)', 'select', ['WELABS (goods received from the supplier)', 'Customer']) + slField('gRef', 'GR number from the customer, or supplier delivery reference', '', 'text') + slField('gLink', 'Link to the document (OneDrive)', '', 'text') + slField('gNote', 'Notes (missing or damaged items)', '', 'textarea') + '</div><button class="btn" id="gSave" style="margin-top:10px">Record GR</button>') + '</div>';
   if (!g) return h + slLogHtml(s) + slCancelHtml(s);
   // delivery / MIR
   var d = s.delivery;
-  h += '<div class="card" style="margin-top:12px"><h3>6. MIR or delivery note</h3>' + (d ? '<div class="msg ok">' + esc(d.type) + ' ' + esc(d.no) + ' on ' + esc(d.date) + (d.receiver ? ', received by ' + esc(d.receiver) : '') + ' · recorded by ' + esc(d.by) + (d.link ? ' <a target="_blank" rel="noopener" href="' + esc(d.link) + '">Open</a>' : '') + '</div><button class="btn teal sm" id="dPdf">Delivery note PDF</button>' :
+  h += '<div class="card" id="st-delivery" style="margin-top:12px"><h3>6. MIR or delivery note</h3>' + (d ? '<div class="msg ok">' + esc(d.type) + ' ' + esc(d.no) + ' on ' + esc(d.date) + (d.receiver ? ', received by ' + esc(d.receiver) : '') + ' · recorded by ' + esc(d.by) + (d.link ? ' <a target="_blank" rel="noopener" href="' + esc(d.link) + '">Open</a>' : '') + '</div><button class="btn teal sm" id="dPdf">Delivery note PDF</button>' :
     '<div><button class="btn sec sm" id="dPdf">Print a WELABS delivery note for the customer to sign</button></div><div class="fgrid" style="margin-top:10px">' + slField('dType', 'Document', 'Delivery note (signed by the customer)', 'select', ['Delivery note (signed by the customer)', 'MIR (material inspection report)']) + slField('dNo', 'Number on the document (empty = WELABS delivery note number)', '', 'text') + slField('dDate', 'Date', today(), 'date') + slField('dRecv', 'Received / inspected by', '', 'text') + slField('dLink', 'Link to the signed document (OneDrive)', '', 'text') + '</div><button class="btn" id="dSave" style="margin-top:10px">Record delivery</button>') + '</div>';
   if (!d) return h + slLogHtml(s) + slCancelHtml(s);
   // invoice
   var iv = s.invoice;
-  h += '<div class="card" style="margin-top:12px"><h3>7. Invoice' + (iv ? ' · ' + esc(iv.no) : '') + '</h3><div class="msg info">The hub prints a draft invoice to check the figures. In Saudi Arabia the official tax invoice must come from a ZATCA-compliant e-invoicing system (Fatoora), with the WELABS VAT number and QR code. Enter that system\u2019s invoice number below.</div>' +
+  h += '<div class="card" id="st-invoice" style="margin-top:12px"><h3>7. Invoice' + (iv ? ' · ' + esc(iv.no) : '') + '</h3><div class="msg info">The hub prints a draft invoice to check the figures. In Saudi Arabia the official tax invoice must come from a ZATCA-compliant e-invoicing system (Fatoora), with the WELABS VAT number and QR code. Enter that system\u2019s invoice number below.</div>' +
     (iv ? '<div class="small">Draft ' + esc(iv.no) + ' made ' + esc(iv.date) + ' by ' + esc(iv.by) + (iv.zatcaNo ? ' · tax invoice ' + esc(iv.zatcaNo) : '') + '</div>' : '') +
     '<div class="fgrid">' + slField('iDue', 'Payment due date', (iv && iv.due) || '', 'date') + slField('iZ', 'Tax invoice number from the e-invoicing system', (iv && iv.zatcaNo) || '', 'text') + slField('iLink', 'Link to the tax invoice (OneDrive)', (iv && iv.link) || '', 'text') + slField('iPaid', 'Date paid', (iv && iv.paid) || '', 'date') + '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="iSave">' + (iv ? 'Save invoice details' : 'Create invoice draft') + '</button>' + (iv ? '<button class="btn teal" id="iPdf">Invoice draft PDF</button>' : '') + '</div></div>';
