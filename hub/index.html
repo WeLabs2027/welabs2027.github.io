@@ -93,6 +93,7 @@ header.top .sp{flex:1}
 .tw{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 250px)}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 th{position:sticky;top:0;background:#F6F9FC;color:var(--navy);text-align:left;font-weight:600;padding:9px 11px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer}
+img.pth{width:30px;height:30px;object-fit:contain;vertical-align:middle;margin-right:7px;border:1px solid #E3E8EF;border-radius:5px;background:#fff}img.pth.lg{width:44px;height:44px;flex:none}.pbig{display:flex;align-items:flex-end;gap:12px;margin-bottom:14px}.pbig img{width:160px;height:160px;object-fit:contain;border:1px solid #E3E8EF;border-radius:10px;background:#fff}
 td{padding:8px 11px;border-bottom:1px solid #EEF2F6;vertical-align:top;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tr:hover td{background:#F8FBFF;cursor:pointer}
 .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px;font-size:13px}
@@ -249,7 +250,7 @@ var REQ_STATUS = [['new','New'],['assigned','Assigned'],['inprogress','In progre
 var TABLES = [
   ['Suppliers','Suppliers',['Supplier ID','Company Name','Country','Business Sector','Contact Person','Mobile','Supplier Status','Verification']],
   ['Customers','Customers',['Customer ID','Organization Name','Organization Type','City','Contact Person','Phone','Customer Status','Verification']],
-  ['Products','Products',['Product / Service ID','Product / Service Name','Category','Business Sector','Brand','Supplier ID','Unit / Pack Size','Verification']],
+  ['Products','Products',['Product / Service ID','Product / Service Name','Category','Brand','Supplier ID','Purchase Price','Currency','Unit / Pack Size','Verification']],
   ['Contacts','Contacts',['Contact ID','Party Type','Company ID','Full Name','Position','Email','Mobile']],
   ['Communications','Communications',['Comm ID','Date','Party Name','Channel','Subject / Summary','WELABS Team Member','Follow-up Date','Status']],
   ['Opportunities','Opportunities',['Opportunity ID','Opportunity Title','Business Sector','Customer ID','Estimated Value (SAR)','Stage','Responsible (Owner)','Follow-up Date']],
@@ -285,6 +286,8 @@ function teamNames() { return HUB.partners.map(function (p) { return p.name; });
 
 /* ---------- data layer ---------- */
 var COLS = TABLES.map(function (t) { return t[0]; }).concat(['requests', 'meta', 'pricing']);
+var PHOTOS = {}; function photoOf(id) { return PHOTOS[id] ? 'photos/' + id + '.jpg' : ''; }
+var HEAD = {'Purchase Price': 'Cost price (supplier)'};
 var CACHE = {}; COLS.forEach(function (c) { CACHE[c] = {}; });
 var listeners = [];
 function changed(col) { listeners.forEach(function (f) { f(col); }); }
@@ -459,6 +462,7 @@ if (Store.demo) {
 }
 
 function boot() {
+  try { fetch('photos/index.json', {cache: 'no-cache'}).then(function (r) { return r.ok ? r.json() : []; }).then(function (a) { (a || []).forEach(function (i) { PHOTOS[i] = 1; }); if (ME) render(); }).catch(function () {}); } catch (e) {}
   if (Store.init) Store.init();
   Store.onAuth(function (u) {
     ME = u;
@@ -618,8 +622,8 @@ function vDatabase(el) {
   var page = list.slice(dbPage * per, dbPage * per + per);
   el.innerHTML = '<div class="tabs">' + TABLES.map(function (x) { return '<button class="tab' + (x[0] === col ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '<span class="c">' + rows(x[0]).length + '</span></button>'; }).join('') + '</div>' +
     '<div class="tools"><input type="search" id="dbQ" placeholder="Search ' + esc(t[1].toLowerCase()) + '…" value="' + esc(dbQuery) + '"><button class="btn" id="dbNew">+ New ' + esc(t[1].replace(/s$/, '').toLowerCase()) + '</button><span style="flex:1"></span><button class="btn sec sm" id="dbX">Export this table</button><button class="btn sec sm" id="dbXA">Export all to Excel</button></div>' +
-    '<div class="tw"><table><thead><tr>' + cols.map(function (c) { return '<th data-s="' + esc(c) + '">' + esc(c) + (sk[0] === c ? (sk[1] > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
-    (page.length ? page.map(function (r) { return '<tr data-id="' + esc(r._id) + '">' + cols.map(function (c) { var v = val(col, r, c); if (c === 'File Link') return '<td>' + (/^https:\/\//.test(v) ? '<a class="btn sec sm" target="_blank" rel="noopener" href="' + esc(v) + '" onclick="event.stopPropagation()">Open</a>' : '<span class="small muted">' + (r['Archive Folder'] ? 'in folder' : '') + '</span>') + '</td>'; if (c === 'Verification' && v) return '<td><span class="pill v-' + String(v).toLowerCase().replace(/\W+/g, '') + '">' + esc(v) + '</span></td>'; return '<td title="' + esc(v) + '">' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + cols.length + '" class="empty">' + (q ? 'No match.' : 'No records yet.') + '</td></tr>') +
+    '<div class="tw"><table><thead><tr>' + cols.map(function (c) { return '<th data-s="' + esc(c) + '">' + esc(HEAD[c] || c) + (sk[0] === c ? (sk[1] > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    (page.length ? page.map(function (r) { return '<tr data-id="' + esc(r._id) + '">' + cols.map(function (c) { var v = val(col, r, c); if (c === 'File Link') return '<td>' + (/^https:\/\//.test(v) ? '<a class="btn sec sm" target="_blank" rel="noopener" href="' + esc(v) + '" onclick="event.stopPropagation()">Open</a>' : '<span class="small muted">' + (r['Archive Folder'] ? 'in folder' : '') + '</span>') + '</td>'; if (col === 'Products' && c === 'Product / Service ID' && photoOf(r._id)) return '<td><img class="pth" loading="lazy" src="' + photoOf(r._id) + '" alt="">' + esc(v) + '</td>'; if (c === 'Verification' && v) return '<td><span class="pill v-' + String(v).toLowerCase().replace(/\W+/g, '') + '">' + esc(v) + '</span></td>'; return '<td title="' + esc(v) + '">' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + cols.length + '" class="empty">' + (q ? 'No match.' : 'No records yet.') + '</td></tr>') +
     '</tbody></table></div><div class="pager">' + list.length + ' records' + (pages > 1 ? ' · page ' + (dbPage + 1) + ' of ' + pages + ' <button class="btn sec sm" id="pgP">‹</button><button class="btn sec sm" id="pgN">›</button>' : '') + '</div>';
   el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { dbTable = b.dataset.t; dbQuery = ''; dbPage = 0; dbSort = null; render(); }; });
   el.querySelectorAll('[data-s]').forEach(function (h) { h.onclick = function () { var c = h.dataset.s; dbSort = [c, dbSort && dbSort[0] === c ? -dbSort[1] : 1]; render(); }; });
@@ -647,9 +651,10 @@ function openRecord(col, id, preset) {
   if (!isNew && !CACHE[col][id]) return;
   var t = TABLES.filter(function (x) { return x[0] === col; })[0];
   var fs = fieldsOf(col).filter(function (f) { return !(f.calc && calc(col, r, f.k) === null); });
-  var html = '<div class="fgrid">' + fs.map(function (f) {
+  var ph = col === 'Products' && !isNew ? photoOf(id) : '';
+  var html = (ph ? '<div class="pbig"><img src="' + ph + '" alt="Product photo"><span class="small muted">Photo from the supplier catalogue</span></div>' : '') + '<div class="fgrid">' + fs.map(function (f) {
     var wide = /Specifications|Notes|Description|Products & Services|Summary|Requirements|Name$/.test(f.k) && !f.opts ? ' wide' : '';
-    return '<div class="' + wide + '"><label for="f_' + f.col + '">' + esc(f.k) + (f.calc ? ' <span class="hint">(automatic)</span>' : '') + '</label>' + inputFor(col, f, val(col, r, f.k), isNew) + (f.hint && !f.calc ? '<div class="hint">' + esc(f.hint) + '</div>' : '') + '</div>';
+    return '<div class="' + wide + '"><label for="f_' + f.col + '">' + esc(col === 'Products' && HEAD[f.k] ? f.k + ' = ' + HEAD[f.k].toLowerCase() : f.k) + (f.calc ? ' <span class="hint">(automatic)</span>' : '') + '</label>' + inputFor(col, f, val(col, r, f.k), isNew) + (f.hint && !f.calc ? '<div class="hint">' + esc(f.hint) + '</div>' : '') + '</div>';
   }).join('') + '</div>' + (r._by ? '<p class="small muted" style="margin-top:16px">Last saved by ' + esc(r._by) + ' · ' + fmtTime(r._at) + '</p>' : '');
   var od = (CACHE.meta.links && CACHE.meta.links.onedrive) || '', fl = r['File Link'] || '';
   var docBtns = col === 'Documents' && !isNew ? (/^https:\/\//.test(fl) ? '<a class="btn teal" target="_blank" rel="noopener" href="' + esc(fl) + '">Open file</a>' : '') + (od ? '<a class="btn sec" target="_blank" rel="noopener" href="' + esc(od) + '" title="Then open ' + esc(r['Archive Folder'] || '') + '">Open OneDrive folder</a>' : '') : '';
@@ -845,7 +850,7 @@ function pickProducts() {
   drawer('Add items from products', '<input type="search" id="ppQ" placeholder="Search products by name, code, brand or supplier"><div id="ppL" class="list" style="margin-top:10px"></div>', '<button class="btn" id="ppGo">Add selected</button><button class="btn sec" id="ppX">Cancel</button><span class="small muted" id="ppN" style="align-self:center"></span>');
   function draw() {
     var q = $('ppQ').value.toLowerCase(), list = rows('Products').filter(function (r) { if (!q) return true; return [r._id, r['Product / Service Name'], r['Brand'], r['Supplier ID'], r['Category'], r['Model / Reference No.']].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 150);
-    $('ppL').innerHTML = list.length ? list.map(function (r) { return '<label class="it" style="cursor:pointer;margin:0;font-weight:400;color:inherit"><input type="checkbox" data-pp="' + esc(r._id) + '"' + (sel[r._id] ? ' checked' : '') + ' style="margin-top:3px"><div><div class="t">' + esc(r['Product / Service Name'] || r._id) + '</div><div class="small muted">' + esc(r._id) + ' · ' + esc(nameOf('Suppliers', r['Supplier ID']) || r['Supplier ID'] || '') + (r['Unit / Pack Size'] ? ' · ' + esc(r['Unit / Pack Size']) : '') + '</div></div></label>'; }).join('') + (list.length === 150 ? '<div class="small muted">Showing the first 150. Type to narrow down.</div>' : '') : '<div class="empty">No products found.</div>';
+    $('ppL').innerHTML = list.length ? list.map(function (r) { return '<label class="it" style="cursor:pointer;margin:0;font-weight:400;color:inherit"><input type="checkbox" data-pp="' + esc(r._id) + '"' + (sel[r._id] ? ' checked' : '') + ' style="margin-top:3px">' + (photoOf(r._id) ? '<img class="pth lg" loading="lazy" src="' + photoOf(r._id) + '" alt="">' : '') + '<div><div class="t">' + esc(r['Product / Service Name'] || r._id) + '</div><div class="small muted">' + esc(r._id) + ' · ' + esc(nameOf('Suppliers', r['Supplier ID']) || r['Supplier ID'] || '') + (r['Unit / Pack Size'] ? ' · ' + esc(r['Unit / Pack Size']) : '') + (r['Purchase Price'] ? ' · cost ' + esc(r['Purchase Price']) + ' ' + esc(r['Currency'] || '') : '') + '</div></div></label>'; }).join('') + (list.length === 150 ? '<div class="small muted">Showing the first 150. Type to narrow down.</div>' : '') : '<div class="empty">No products found.</div>';
     $('ppL').querySelectorAll('[data-pp]').forEach(function (c) { c.onchange = function () { if (c.checked) sel[c.dataset.pp] = 1; else delete sel[c.dataset.pp]; $('ppN').textContent = Object.keys(sel).length + ' selected'; }; });
   }
   var tm; $('ppQ').oninput = function () { clearTimeout(tm); tm = setTimeout(draw, 200); }; draw(); $('ppQ').focus();
