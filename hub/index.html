@@ -136,6 +136,7 @@ tr:hover td{background:#F8FBFF;cursor:pointer}
 .pc-line input,.pc-line select{padding:7px 8px}
 .pc-line .amt{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
 .pc-sum{position:sticky;top:76px}
+.pct td{padding:5px 4px;white-space:normal;max-width:none}.pct input,.pct select{padding:6px 7px;font-size:13.5px}.pct td.amt{font-variant-numeric:tabular-nums;white-space:nowrap}.pct tr:hover td{background:none;cursor:default}
 .pc-big{font-size:30px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums;line-height:1.1}
 .pc-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px;font-variant-numeric:tabular-nums}
 .pc-row.tot{border-top:2px solid var(--navy);margin-top:4px;padding-top:8px;font-weight:700}
@@ -726,106 +727,206 @@ function importXlsx(file) {
 }
 
 
-/* ---------- pricing calculator ---------- */
+/* ---------- pricing calculator (multi-item sheet) ---------- */
 var PC_LINES = [
-  {k:'shipping', n:'Shipping / freight', b:'goods', bl:'% of goods value'},
-  {k:'customs', n:'Customs duty', b:'cif', bl:'% of goods + shipping (CIF)'},
-  {k:'clearance', n:'Clearance', b:'goods', bl:'% of goods value'},
-  {k:'admin', n:'Admin', b:'goods', bl:'% of goods value'},
-  {k:'risk', n:'Risk', b:'landed', bl:'% of landed cost'},
-  {k:'indirect', n:'Indirect cost', b:'landed', bl:'% of landed cost'},
-  {k:'contingency', n:'Contingency', b:'landed', bl:'% of landed cost'}
+  {k:'shipping', n:'Shipping / freight', bl:'% of goods value'},
+  {k:'customs', n:'Customs duty', bl:'% of goods + shipping (CIF)'},
+  {k:'clearance', n:'Clearance', bl:'% of goods value'},
+  {k:'admin', n:'Admin', bl:'% of goods value'},
+  {k:'risk', n:'Risk', bl:'% of landed cost'},
+  {k:'indirect', n:'Indirect cost', bl:'% of landed cost'},
+  {k:'contingency', n:'Contingency', bl:'% of landed cost'}
 ];
+var PC_CUR = ['SAR','USD','EUR','CNY','TRY','GBP','AED','EGP'];
 var PC_COL = {goods:'#0B2E58', shipping:'#1E63C0', customs:'#6C8EBF', clearance:'#0AA3AE', admin:'#7FCBD1', risk:'#E5484D', indirect:'#B7791F', contingency:'#E9B949', profit:'#138A4B'};
 var PC = null, pcId = null;
 function pcDefaults() { var d = (CACHE.meta.pricing && CACHE.meta.pricing.lines) || {}; var o = {}; PC_LINES.forEach(function (l) { o[l.k] = d[l.k] ? {mode: d[l.k].mode || 'pct', v: d[l.k].v || ''} : {mode: 'pct', v: ''}; }); return o; }
-function pcNew() { var m = CACHE.meta.pricing || {}; return {title: '', product: '', supplier: '', qty: '1', unitPrice: '', currency: 'SAR', fx: '1', lines: pcDefaults(), marginMode: m.marginMode || 'margin', margin: m.margin != null ? String(m.margin) : '', vat: m.vat != null ? String(m.vat) : '15', notes: ''}; }
+function pcItem(o) { return Object.assign({product: '', supplier: '', qty: '1', unitPrice: '', currency: 'SAR', fx: '1', margin: ''}, o || {}); }
+function pcNew() { var m = CACHE.meta.pricing || {}; return {title: '', customer: '', items: [pcItem()], lines: pcDefaults(), marginMode: m.marginMode || 'margin', margin: m.margin != null ? String(m.margin) : '', vat: m.vat != null ? String(m.vat) : '15', notes: ''}; }
+function pcUpgrade(s) { var c = JSON.parse(JSON.stringify(s)); delete c._id; if (!c.items) c.items = [pcItem({product: c.product, supplier: c.supplier, qty: c.qty, unitPrice: c.unitPrice, currency: c.currency, fx: c.fx})]; c.lines = Object.assign(pcDefaults(), c.lines || {}); return c; }
 function num(x) { var n = parseFloat(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(n) ? n : 0; }
 function money(n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
 function pcCalc(c) {
-  var qty = Math.max(num(c.qty), 0) || 0, goods = num(c.unitPrice) * qty * (num(c.fx) || 0), a = {goods: goods};
-  function line(k, base) { var L = c.lines[k] || {}; return L.mode === 'sar' ? num(L.v) : base * num(L.v) / 100; }
-  a.shipping = line('shipping', goods); a.customs = line('customs', goods + a.shipping); a.clearance = line('clearance', goods); a.admin = line('admin', goods);
-  var landed = goods + a.shipping + a.customs + a.clearance + a.admin;
-  a.risk = line('risk', landed); a.indirect = line('indirect', landed); a.contingency = line('contingency', landed);
-  var cost = landed + a.risk + a.indirect + a.contingency, m = num(c.margin), sell;
-  if (c.marginMode === 'markup') sell = cost * (1 + m / 100); else sell = m < 100 ? cost / (1 - m / 100) : 0;
-  var profit = sell - cost, vat = sell * num(c.vat) / 100;
-  return {a: a, qty: qty, landed: landed, cost: cost, sell: sell, profit: profit, vat: vat, gross: sell + vat, marginPct: sell ? profit / sell * 100 : 0, markupPct: cost ? profit / cost * 100 : 0};
+  var items = (c.items || []).map(function (it) { var q = Math.max(num(it.qty), 0); return {it: it, qty: q, goods: num(it.unitPrice) * q * num(it.fx)}; });
+  var G = items.reduce(function (s, x) { return s + x.goods; }, 0);
+  var T = {goods: G, shipping: 0, customs: 0, clearance: 0, admin: 0, risk: 0, indirect: 0, contingency: 0, landed: 0, cost: 0, sell: 0, profit: 0};
+  function L(k, base, share) { var l = c.lines[k] || {}; return l.mode === 'sar' ? num(l.v) * share : base * num(l.v) / 100; }
+  items.forEach(function (x) {
+    var sh = G ? x.goods / G : (items.length ? 1 / items.length : 0), a = {goods: x.goods};
+    a.shipping = L('shipping', x.goods, sh); a.customs = L('customs', x.goods + a.shipping, sh); a.clearance = L('clearance', x.goods, sh); a.admin = L('admin', x.goods, sh);
+    var landed = x.goods + a.shipping + a.customs + a.clearance + a.admin;
+    a.risk = L('risk', landed, sh); a.indirect = L('indirect', landed, sh); a.contingency = L('contingency', landed, sh);
+    var cost = landed + a.risk + a.indirect + a.contingency, m = String(x.it.margin).trim() !== '' ? num(x.it.margin) : num(c.margin), sell;
+    sell = c.marginMode === 'markup' ? cost * (1 + m / 100) : (m < 100 ? cost / (1 - m / 100) : 0);
+    x.a = a; x.landed = landed; x.cost = cost; x.sell = sell; x.profit = sell - cost; x.m = m;
+    PC_LINES.forEach(function (l) { T[l.k] += a[l.k]; }); T.landed += landed; T.cost += cost; T.sell += sell; T.profit += sell - cost;
+  });
+  T.vat = T.sell * num(c.vat) / 100; T.gross = T.sell + T.vat; T.marginPct = T.sell ? T.profit / T.sell * 100 : 0; T.markupPct = T.cost ? T.profit / T.cost * 100 : 0;
+  return {items: items, T: T};
 }
 function vPricing(el) {
   if (!PC) PC = pcNew();
   var saved = rows('pricing').sort(function (a, b) { return String(b._at || '').localeCompare(String(a._at || '')); });
-  var prods = rows('Products').slice(0, 3000);
-  el.innerHTML = '<div class="pc-grid" id="pc"><div>' +
-    '<div class="card"><h3>' + (pcId ? 'Calculation ' + esc(PC.title || '') : 'New calculation') + '</h3><div class="fgrid">' +
-      '<div class="wide"><label for="pcT">Title</label><input type="text" id="pcT" placeholder="e.g. Nitrile gloves for Sample lab, Jan 2027" value="' + esc(PC.title) + '"></div>' +
-      '<div><label for="pcP">Product</label><input type="text" id="pcP" list="pcPL" placeholder="Type to search products" value="' + esc(PC.product) + '"><datalist id="pcPL">' + prods.map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Product / Service Name'] || '')) + '">'; }).join('') + '</datalist></div>' +
-      '<div><label for="pcS">Supplier</label><input type="text" id="pcS" list="pcSL" value="' + esc(PC.supplier) + '"><datalist id="pcSL">' + rows('Suppliers').map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Company Name'] || '')) + '">'; }).join('') + '</datalist></div>' +
-      '<div><label for="pcU">Supplier unit price</label><input type="number" min="0" step="any" id="pcU" value="' + esc(PC.unitPrice) + '"></div>' +
-      '<div><label for="pcQ">Quantity</label><input type="number" min="0" step="any" id="pcQ" value="' + esc(PC.qty) + '"></div>' +
-      '<div><label for="pcC">Currency</label><select id="pcC">' + ['SAR','USD','EUR','CNY','TRY','GBP','AED','EGP'].map(function (c) { return '<option' + (c === PC.currency ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
-      '<div><label for="pcF">Exchange rate to SAR</label><input type="number" min="0" step="any" id="pcF" value="' + esc(PC.fx) + '"><div class="hint" id="pcFh"></div></div>' +
-    '</div></div>' +
-    '<div class="card" style="margin-top:14px"><h3>Costs added to the supplier price</h3><div class="small muted" style="margin-bottom:6px">For each item choose % or a fixed SAR amount. Leave blank if it does not apply.</div>' +
-    PC_LINES.map(function (l) { var L = PC.lines[l.k] || {mode: 'pct', v: ''}; return '<div class="pc-line"><div class="nm"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + PC_COL[l.k] + ';margin-right:6px"></i>' + l.n + '<small>' + (L.mode === 'sar' ? 'fixed amount in SAR' : l.bl) + '</small></div><input type="number" step="any" min="0" data-lv="' + l.k + '" value="' + esc(L.v) + '" aria-label="' + l.n + '"><select data-lm="' + l.k + '" aria-label="' + l.n + ' type"><option value="pct"' + (L.mode !== 'sar' ? ' selected' : '') + '>%</option><option value="sar"' + (L.mode === 'sar' ? ' selected' : '') + '>SAR</option></select><div class="amt" data-la="' + l.k + '"></div></div>'; }).join('') +
-    '</div>' +
+  var prods = rows('Products');
+  function iRow(it, i) {
+    return '<tr><td style="min-width:220px"><input type="text" list="pcPL" data-i="' + i + '" data-f="product" value="' + esc(it.product) + '" placeholder="Product (type to search)"></td>' +
+      '<td style="min-width:150px"><input type="text" list="pcSL" data-i="' + i + '" data-f="supplier" value="' + esc(it.supplier) + '"></td>' +
+      '<td style="width:80px"><input type="number" min="0" step="any" data-i="' + i + '" data-f="qty" value="' + esc(it.qty) + '"></td>' +
+      '<td style="width:100px"><input type="number" min="0" step="any" data-i="' + i + '" data-f="unitPrice" value="' + esc(it.unitPrice) + '"></td>' +
+      '<td style="width:84px"><select data-i="' + i + '" data-f="currency">' + PC_CUR.map(function (c) { return '<option' + (c === it.currency ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></td>' +
+      '<td style="width:80px"><input type="number" min="0" step="any" data-i="' + i + '" data-f="fx" value="' + esc(it.fx) + '"></td>' +
+      '<td style="width:76px"><input type="number" min="0" step="any" data-i="' + i + '" data-f="margin" value="' + esc(it.margin) + '" placeholder="sheet"></td>' +
+      '<td class="amt" data-ic="' + i + '" style="text-align:right"></td><td class="amt" data-is="' + i + '" style="text-align:right;font-weight:600"></td>' +
+      '<td><button class="x" data-rm="' + i + '" title="Remove item" aria-label="Remove item">×</button></td></tr>';
+  }
+  el.innerHTML = '<div id="pc">' +
+    '<div class="card"><div class="fgrid"><div><label for="pcT">Pricing sheet title</label><input type="text" id="pcT" placeholder="e.g. Quotation for Sample hospital, Jan 2027" value="' + esc(PC.title) + '"></div>' +
+      '<div><label for="pcCu">Customer / reference</label><input type="text" id="pcCu" list="pcCL" value="' + esc(PC.customer) + '"><datalist id="pcCL">' + rows('Customers').map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Organization Name'] || '')) + '">'; }).join('') + '</datalist></div></div></div>' +
+    '<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Items (' + PC.items.length + ')</h3><button class="btn sec sm" id="pcAdd">+ Add item</button><button class="btn sec sm" id="pcPick">+ Add from products</button></div>' +
+    '<datalist id="pcPL">' + prods.slice(0, 3000).map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Product / Service Name'] || '')) + '">'; }).join('') + '</datalist><datalist id="pcSL">' + rows('Suppliers').map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Company Name'] || '')) + '">'; }).join('') + '</datalist>' +
+    '<div class="tw" style="margin-top:10px;max-height:none"><table class="pct"><thead><tr><th>Product</th><th>Supplier</th><th>Qty</th><th>Unit price</th><th>Currency</th><th>Rate to SAR</th><th>Profit %</th><th style="text-align:right">Cost / unit</th><th style="text-align:right">Price / unit</th><th></th></tr></thead><tbody>' + PC.items.map(iRow).join('') + '</tbody></table></div>' +
+    '<div class="hint" style="margin-top:6px">Rate to SAR fills in 3.75 for USD (fixed peg); type today\u2019s rate for other currencies. Leave Profit % empty to use the sheet\u2019s profit %. Prices in SAR, before VAT.</div></div>' +
+    '<div class="pc-grid" style="margin-top:14px"><div>' +
+    '<div class="card"><h3>Costs added to the supplier price (whole sheet)</h3><div class="small muted" style="margin-bottom:6px">Each item can be a % or a fixed SAR amount for the whole shipment. Fixed amounts are shared across items by goods value.</div>' +
+    PC_LINES.map(function (l) { var L = PC.lines[l.k] || {mode: 'pct', v: ''}; return '<div class="pc-line"><div class="nm"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + PC_COL[l.k] + ';margin-right:6px"></i>' + l.n + '<small>' + (L.mode === 'sar' ? 'fixed SAR, whole sheet' : l.bl) + '</small></div><input type="number" step="any" min="0" data-lv="' + l.k + '" value="' + esc(L.v) + '" aria-label="' + l.n + '"><select data-lm="' + l.k + '" aria-label="' + l.n + ' type"><option value="pct"' + (L.mode !== 'sar' ? ' selected' : '') + '>%</option><option value="sar"' + (L.mode === 'sar' ? ' selected' : '') + '>SAR</option></select><div class="amt" data-la="' + l.k + '"></div></div>'; }).join('') + '</div>' +
     '<div class="card" style="margin-top:14px"><h3>Profit and VAT</h3><div class="fgrid">' +
       '<div><label for="pcMM">Profit method</label><select id="pcMM"><option value="margin"' + (PC.marginMode !== 'markup' ? ' selected' : '') + '>Margin (% of selling price)</option><option value="markup"' + (PC.marginMode === 'markup' ? ' selected' : '') + '>Markup (% on cost)</option></select></div>' +
-      '<div><label for="pcM">Profit %</label><input type="number" step="any" min="0" id="pcM" value="' + esc(PC.margin) + '"></div>' +
-      '<div><label for="pcV">VAT % (on the selling price)</label><input type="number" step="any" min="0" id="pcV" value="' + esc(PC.vat) + '"></div>' +
-      '<div class="wide"><label for="pcN">Notes</label><textarea id="pcN" placeholder="Incoterm, HS code, quote references, assumptions">' + esc(PC.notes) + '</textarea></div>' +
-    '</div></div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="pcSave">' + (pcId ? 'Save changes' : 'Save calculation') + '</button>' + (pcId ? '<button class="btn sec" id="pcCopy">Save as new copy</button>' : '') + '<button class="btn sec" id="pcClear">New calculation</button><button class="btn sec" id="pcDef">Save these rates as defaults</button><button class="btn sec" id="pcX">Export to Excel</button>' + (pcId ? '<span style="flex:1"></span><button class="btn danger" id="pcDel">Delete</button>' : '') + '</div>' +
-  '</div><div class="pc-sum"><div class="card" id="pcOut"></div>' +
-    '<div class="card list" style="margin-top:14px"><h3>Saved calculations</h3>' + (saved.length ? saved.slice(0, 40).map(function (s) { var r = pcCalc(s); return '<div class="it" data-pc="' + esc(s._id) + '"><div style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(s.title || s.product || 'Untitled') + '</div><div class="small muted">' + esc(s._by || '') + ' · ' + fmtTime(s._at) + '</div></div><div class="small" style="text-align:right;white-space:nowrap"><b>' + money(r.qty ? r.sell / r.qty : 0) + '</b><br><span class="muted">SAR / unit</span></div></div>'; }).join('') : '<div class="empty">No saved calculations yet.</div>') + '</div>' +
-  '</div></div>';
+      '<div><label for="pcM">Sheet profit %</label><input type="number" step="any" min="0" id="pcM" value="' + esc(PC.margin) + '"></div>' +
+      '<div><label for="pcV">VAT %</label><input type="number" step="any" min="0" id="pcV" value="' + esc(PC.vat) + '"></div>' +
+      '<div class="wide"><label for="pcN">Notes</label><textarea id="pcN" placeholder="Incoterm, delivery time, validity, HS codes, assumptions">' + esc(PC.notes) + '</textarea></div></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="pcSave">' + (pcId ? 'Save changes' : 'Save sheet') + '</button><button class="btn teal" id="pcPdf">PDF for partner approval</button><button class="btn sec" id="pcX">Excel</button>' + (pcId ? '<button class="btn sec" id="pcCopy">Save as new copy</button>' : '') + '<button class="btn sec" id="pcClear">New sheet</button><button class="btn sec" id="pcDef">Save rates as defaults</button>' + (pcId ? '<span style="flex:1"></span><button class="btn danger" id="pcDel">Delete</button>' : '') + '</div>' +
+    '</div><div class="pc-sum"><div class="card" id="pcOut"></div>' +
+    '<div class="card list" style="margin-top:14px"><h3>Saved pricing sheets</h3>' + (saved.length ? saved.slice(0, 40).map(function (s) { var r = pcCalc(pcUpgrade(s)); return '<div class="it" data-pc="' + esc(s._id) + '"><div style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(s.title || s.product || 'Untitled') + '</div><div class="small muted">' + r.items.length + ' item' + (r.items.length === 1 ? '' : 's') + ' · ' + esc(s._by || '') + ' · ' + fmtTime(s._at) + '</div></div><div class="small" style="text-align:right;white-space:nowrap"><b>' + money(r.T.sell) + '</b><br><span class="muted">SAR excl. VAT</span></div></div>'; }).join('') : '<div class="empty">No saved sheets yet.</div>') + '</div>' +
+    '</div></div></div>';
   function readForm() {
-    PC.title = $('pcT').value; PC.product = $('pcP').value; PC.supplier = $('pcS').value; PC.unitPrice = $('pcU').value; PC.qty = $('pcQ').value; PC.currency = $('pcC').value; PC.fx = $('pcF').value; PC.marginMode = $('pcMM').value; PC.margin = $('pcM').value; PC.vat = $('pcV').value; PC.notes = $('pcN').value;
+    PC.title = $('pcT').value; PC.customer = $('pcCu').value; PC.marginMode = $('pcMM').value; PC.margin = $('pcM').value; PC.vat = $('pcV').value; PC.notes = $('pcN').value;
+    el.querySelectorAll('[data-i]').forEach(function (inp) { PC.items[+inp.dataset.i][inp.dataset.f] = inp.value; });
     PC_LINES.forEach(function (l) { PC.lines[l.k] = {mode: el.querySelector('[data-lm="' + l.k + '"]').value, v: el.querySelector('[data-lv="' + l.k + '"]').value}; });
   }
   function out() {
-    readForm(); var r = pcCalc(PC), q = r.qty || 1;
-    $('pcFh').textContent = PC.currency === 'SAR' ? '' : PC.currency === 'USD' ? 'The riyal is pegged at 3.75 per USD.' : 'Enter today\u2019s rate.';
-    PC_LINES.forEach(function (l) { el.querySelector('[data-la="' + l.k + '"]').textContent = r.a[l.k] ? money(r.a[l.k]) + ' SAR' : '–'; });
-    var parts = ['goods'].concat(PC_LINES.map(function (l) { return l.k; })).map(function (k) { return [k, r.a[k] || 0]; }).concat([['profit', Math.max(r.profit, 0)]]);
-    var tot = parts.reduce(function (s, p) { return s + p[1]; }, 0) || 1;
-    var nm = {goods: 'Supplier price', profit: 'Profit'}; PC_LINES.forEach(function (l) { nm[l.k] = l.n; });
-    $('pcOut').innerHTML = '<div class="small muted">Selling price per unit (before VAT)</div><div class="pc-big">' + money(r.sell / q) + ' <span style="font-size:16px">SAR</span></div>' +
-      '<div class="small muted" style="margin-top:2px">' + money(r.gross / q) + ' SAR per unit with VAT · cost ' + money(r.cost / q) + ' SAR per unit</div>' +
+    readForm(); var R = pcCalc(PC), T = R.T;
+    R.items.forEach(function (x, i) { var q = x.qty || 1; el.querySelector('[data-ic="' + i + '"]').textContent = x.goods ? money(x.cost / q) : '–'; el.querySelector('[data-is="' + i + '"]').textContent = x.goods ? money(x.sell / q) : '–'; });
+    PC_LINES.forEach(function (l) { el.querySelector('[data-la="' + l.k + '"]').textContent = T[l.k] ? money(T[l.k]) + ' SAR' : '–'; });
+    var parts = ['goods'].concat(PC_LINES.map(function (l) { return l.k; })).map(function (k) { return [k, T[k] || 0]; }).concat([['profit', Math.max(T.profit, 0)]]);
+    var tot = parts.reduce(function (s, p) { return s + p[1]; }, 0) || 1, nm = {goods: 'Supplier price', profit: 'Profit'}; PC_LINES.forEach(function (l) { nm[l.k] = l.n; });
+    function row(a, b, cls) { return '<div class="pc-row' + (cls ? ' ' + cls : '') + '"><span>' + a + '</span><span>' + b + '</span></div>'; }
+    $('pcOut').innerHTML = '<div class="small muted">Sheet total, selling price before VAT</div><div class="pc-big">' + money(T.sell) + ' <span style="font-size:16px">SAR</span></div>' +
+      '<div class="small muted" style="margin-top:2px">' + money(T.gross) + ' SAR with VAT · ' + R.items.length + ' item' + (R.items.length === 1 ? '' : 's') + ' · profit ' + money(T.profit) + ' SAR (' + (Math.round(T.marginPct * 10) / 10) + '% margin)</div>' +
       '<div class="pc-bar">' + parts.filter(function (p) { return p[1] > 0; }).map(function (p) { return '<span title="' + esc(nm[p[0]]) + '" style="width:' + (p[1] / tot * 100) + '%;background:' + PC_COL[p[0]] + '"></span>'; }).join('') + '</div>' +
-      '<div class="pc-leg">' + parts.filter(function (p) { return p[1] > 0; }).map(function (p) { return '<span><i style="background:' + PC_COL[p[0]] + '"></i>' + esc(nm[p[0]]) + ' ' + Math.round(p[1] / tot * 100) + '%</span>'; }).join('') + '</div>' +
-      '<div style="margin-top:12px">' +
-      '<div class="pc-row"><span>Supplier price (' + esc(String(r.qty)) + ' × ' + esc(PC.unitPrice || '0') + ' ' + esc(PC.currency) + ')</span><span>' + money(r.a.goods) + '</span></div>' +
-      PC_LINES.slice(0, 4).map(function (l) { return r.a[l.k] ? '<div class="pc-row"><span>+ ' + l.n + '</span><span>' + money(r.a[l.k]) + '</span></div>' : ''; }).join('') +
-      '<div class="pc-row" style="font-weight:600"><span>Landed cost</span><span>' + money(r.landed) + '</span></div>' +
-      PC_LINES.slice(4).map(function (l) { return r.a[l.k] ? '<div class="pc-row"><span>+ ' + l.n + '</span><span>' + money(r.a[l.k]) + '</span></div>' : ''; }).join('') +
-      '<div class="pc-row" style="font-weight:600"><span>Total cost</span><span>' + money(r.cost) + '</span></div>' +
-      '<div class="pc-row"><span>+ Profit (' + (Math.round(r.marginPct * 10) / 10) + '% margin, ' + (Math.round(r.markupPct * 10) / 10) + '% markup)</span><span>' + money(r.profit) + '</span></div>' +
-      '<div class="pc-row tot"><span>Selling price (excl. VAT)</span><span>' + money(r.sell) + '</span></div>' +
-      '<div class="pc-row"><span>+ VAT ' + esc(PC.vat || '0') + '%</span><span>' + money(r.vat) + '</span></div>' +
-      '<div class="pc-row tot"><span>Total to customer</span><span>' + money(r.gross) + ' SAR</span></div></div>' +
+      '<div class="pc-leg">' + parts.filter(function (p) { return p[1] > 0; }).map(function (p) { return '<span><i style="background:' + PC_COL[p[0]] + '"></i>' + esc(nm[p[0]]) + ' ' + Math.round(p[1] / tot * 100) + '%</span>'; }).join('') + '</div><div style="margin-top:12px">' +
+      row('Supplier prices (in SAR)', money(T.goods)) + PC_LINES.slice(0, 4).map(function (l) { return T[l.k] ? row('+ ' + l.n, money(T[l.k])) : ''; }).join('') + row('<b>Landed cost</b>', '<b>' + money(T.landed) + '</b>') +
+      PC_LINES.slice(4).map(function (l) { return T[l.k] ? row('+ ' + l.n, money(T[l.k])) : ''; }).join('') + row('<b>Total cost</b>', '<b>' + money(T.cost) + '</b>') + row('+ Profit', money(T.profit)) +
+      row('Selling price (excl. VAT)', money(T.sell), 'tot') + row('+ VAT ' + esc(PC.vat || '0') + '%', money(T.vat)) + row('Total to customer', money(T.gross) + ' SAR', 'tot') + '</div>' +
       (num(PC.margin) >= 100 && PC.marginMode !== 'markup' ? '<div class="msg err">A margin must be below 100%.</div>' : '') +
-      (!num(PC.margin) ? '<div class="msg info">No profit % entered yet.</div>' : '') +
+      (!num(PC.margin) && !PC.items.some(function (i) { return num(i.margin); }) ? '<div class="msg info">No profit % entered yet.</div>' : '') +
       '<p class="small muted" style="margin:10px 0 0">Internal only. Prices are never shown on the website.</p>';
   }
-  el.querySelectorAll('#pc input, #pc select, #pc textarea').forEach(function (i) { i.addEventListener('input', out); i.addEventListener('change', function () { if (i.dataset.lm) { readForm(); render(); } else out(); }); });
-  $('pcC').addEventListener('change', function () { if (this.value === 'SAR') $('pcF').value = '1'; else if (this.value === 'USD') $('pcF').value = '3.75'; else $('pcF').value = ''; out(); });
+  el.querySelectorAll('#pc input, #pc select, #pc textarea').forEach(function (i) { i.addEventListener('input', out); i.addEventListener('change', function () {
+    if (i.dataset.lm) { readForm(); render(); return; }
+    if (i.dataset.f === 'currency') { var fx = el.querySelector('[data-i="' + i.dataset.i + '"][data-f="fx"]'); fx.value = i.value === 'SAR' ? '1' : i.value === 'USD' ? '3.75' : ''; }
+    if (i.dataset.f === 'product') { var id = i.value.split(' – ')[0], pr = CACHE.Products[id]; var sp = el.querySelector('[data-i="' + i.dataset.i + '"][data-f="supplier"]'); if (pr && !sp.value && pr['Supplier ID']) sp.value = pr['Supplier ID'] + ' – ' + (nameOf('Suppliers', pr['Supplier ID']) || ''); }
+    out(); }); });
   out();
-  function rec() { readForm(); var o = JSON.parse(JSON.stringify(PC)); var r = pcCalc(PC); o.result = {costPerUnit: r.qty ? r.cost / r.qty : 0, sellPerUnit: r.qty ? r.sell / r.qty : 0, total: r.sell, totalWithVat: r.gross}; o._by = ME.name; o._at = nowIso(); return o; }
-  $('pcSave').onclick = function () { var o = rec(); if (!o.title && !o.product) return toast('Please add a title or product.'); (pcId ? Store.save('pricing', pcId, o) : Store.add('pricing', o)).then(function (id) { pcId = pcId || id; toast('Calculation saved'); render(); }, err); };
-  if ($('pcCopy')) $('pcCopy').onclick = function () { var o = rec(); o.title = (o.title || 'Calculation') + ' (copy)'; Store.add('pricing', o).then(function (id) { pcId = id; PC.title = o.title; toast('Saved as a new copy'); render(); }, err); };
+  $('pcAdd').onclick = function () { readForm(); var last = PC.items[PC.items.length - 1] || {}; PC.items.push(pcItem({currency: last.currency || 'SAR', fx: last.fx || '1'})); render(); };
+  $('pcPick').onclick = function () { readForm(); pickProducts(); };
+  el.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { readForm(); PC.items.splice(+b.dataset.rm, 1); if (!PC.items.length) PC.items.push(pcItem()); render(); }; });
+  function rec() { readForm(); var o = JSON.parse(JSON.stringify(PC)), R = pcCalc(PC); o.result = {items: R.items.length, cost: R.T.cost, total: R.T.sell, totalWithVat: R.T.gross}; o._by = ME.name; o._at = nowIso(); return o; }
+  $('pcSave').onclick = function () { var o = rec(); if (!o.title) return toast('Please give the sheet a title.'); (pcId ? Store.save('pricing', pcId, o) : Store.add('pricing', o)).then(function (id) { pcId = pcId || id; toast('Pricing sheet saved'); render(); }, err); };
+  if ($('pcCopy')) $('pcCopy').onclick = function () { var o = rec(); o.title = (o.title || 'Sheet') + ' (copy)'; Store.add('pricing', o).then(function (id) { pcId = id; PC.title = o.title; toast('Saved as a new copy'); render(); }, err); };
   $('pcClear').onclick = function () { PC = pcNew(); pcId = null; render(); };
-  $('pcDef').onclick = function () { readForm(); var m = {lines: JSON.parse(JSON.stringify(PC.lines)), marginMode: PC.marginMode, margin: PC.margin, vat: PC.vat, _by: ME.name, _at: nowIso()}; ask('Save these rates as the starting values for every new calculation, for all partners?', 'Save defaults').then(function (y) { if (y) Store.save('meta', 'pricing', m).then(function () { toast('Default rates saved'); }, err); }); };
-  $('pcX').onclick = function () {
-    if (!window.XLSX) return toast('Excel library not loaded.'); readForm(); var r = pcCalc(PC);
-    var aoa = [['WELABS pricing calculation'], ['Title', PC.title], ['Product', PC.product], ['Supplier', PC.supplier], ['Prepared by', ME.name, today()], [], ['Item', 'Basis', 'Rate', 'Amount (SAR)'], ['Supplier price', PC.qty + ' × ' + PC.unitPrice + ' ' + PC.currency + ' @ ' + PC.fx, '', r.a.goods]];
-    PC_LINES.forEach(function (l) { var L = PC.lines[l.k]; aoa.push([l.n, L.mode === 'sar' ? 'fixed SAR' : l.bl, L.v ? L.v + (L.mode === 'sar' ? ' SAR' : '%') : '', r.a[l.k]]); });
-    aoa.push(['Total cost', '', '', r.cost], ['Profit', PC.marginMode === 'markup' ? 'markup on cost' : 'margin of price', PC.margin + '%', r.profit], ['Selling price excl. VAT', '', '', r.sell], ['VAT', '', PC.vat + '%', r.vat], ['Total to customer', '', '', r.gross], [], ['Per unit: cost', '', '', r.qty ? r.cost / r.qty : 0], ['Per unit: selling price excl. VAT', '', '', r.qty ? r.sell / r.qty : 0], [], ['Notes', PC.notes]);
-    var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{wch: 32}, {wch: 34}, {wch: 12}, {wch: 16}]; XLSX.utils.book_append_sheet(wb, ws, 'Pricing'); XLSX.writeFile(wb, 'WELABS_Pricing_' + today() + '.xlsx');
+  $('pcDef').onclick = function () { readForm(); var m = {lines: JSON.parse(JSON.stringify(PC.lines)), marginMode: PC.marginMode, margin: PC.margin, vat: PC.vat, _by: ME.name, _at: nowIso()}; ask('Save these rates and profit % as the starting values for every new pricing sheet, for all partners?', 'Save defaults').then(function (y) { if (y) Store.save('meta', 'pricing', m).then(function () { toast('Default rates saved'); }, err); }); };
+  $('pcX').onclick = function () { readForm(); pcExcel(PC); };
+  $('pcPdf').onclick = function () { readForm(); pcPdf(PC); };
+  if ($('pcDel')) $('pcDel').onclick = function () { ask('Delete this saved pricing sheet?', 'Delete').then(function (y) { if (y) Store.del('pricing', pcId).then(function () { PC = pcNew(); pcId = null; toast('Deleted'); render(); }, err); }); };
+  el.querySelectorAll('[data-pc]').forEach(function (d) { d.onclick = function () { var s = CACHE.pricing[d.dataset.pc]; if (!s) return; PC = pcUpgrade(s); pcId = d.dataset.pc; render(); window.scrollTo(0, 0); }; });
+}
+function pickProducts() {
+  var sel = {};
+  drawer('Add items from products', '<input type="search" id="ppQ" placeholder="Search products by name, code, brand or supplier"><div id="ppL" class="list" style="margin-top:10px"></div>', '<button class="btn" id="ppGo">Add selected</button><button class="btn sec" id="ppX">Cancel</button><span class="small muted" id="ppN" style="align-self:center"></span>');
+  function draw() {
+    var q = $('ppQ').value.toLowerCase(), list = rows('Products').filter(function (r) { if (!q) return true; return [r._id, r['Product / Service Name'], r['Brand'], r['Supplier ID'], r['Category'], r['Model / Reference No.']].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 150);
+    $('ppL').innerHTML = list.length ? list.map(function (r) { return '<label class="it" style="cursor:pointer;margin:0;font-weight:400;color:inherit"><input type="checkbox" data-pp="' + esc(r._id) + '"' + (sel[r._id] ? ' checked' : '') + ' style="margin-top:3px"><div><div class="t">' + esc(r['Product / Service Name'] || r._id) + '</div><div class="small muted">' + esc(r._id) + ' · ' + esc(nameOf('Suppliers', r['Supplier ID']) || r['Supplier ID'] || '') + (r['Unit / Pack Size'] ? ' · ' + esc(r['Unit / Pack Size']) : '') + '</div></div></label>'; }).join('') + (list.length === 150 ? '<div class="small muted">Showing the first 150. Type to narrow down.</div>' : '') : '<div class="empty">No products found.</div>';
+    $('ppL').querySelectorAll('[data-pp]').forEach(function (c) { c.onchange = function () { if (c.checked) sel[c.dataset.pp] = 1; else delete sel[c.dataset.pp]; $('ppN').textContent = Object.keys(sel).length + ' selected'; }; });
+  }
+  var tm; $('ppQ').oninput = function () { clearTimeout(tm); tm = setTimeout(draw, 200); }; draw(); $('ppQ').focus();
+  $('ppX').onclick = function () { $('drawerHost').innerHTML = ''; render(); };
+  $('ppGo').onclick = function () {
+    var ids = Object.keys(sel); if (!ids.length) return toast('Tick at least one product.');
+    PC.items = PC.items.filter(function (i) { return i.product || i.unitPrice; });
+    ids.forEach(function (id) { var r = CACHE.Products[id] || {}, cur = r['Currency'] || 'SAR'; PC.items.push(pcItem({product: id + ' – ' + (r['Product / Service Name'] || ''), supplier: r['Supplier ID'] ? r['Supplier ID'] + ' – ' + (nameOf('Suppliers', r['Supplier ID']) || '') : '', unitPrice: r['Purchase Price'] || '', currency: PC_CUR.indexOf(cur) >= 0 ? cur : 'SAR', fx: cur === 'USD' ? '3.75' : cur === 'SAR' ? '1' : ''})); });
+    $('drawerHost').innerHTML = ''; toast(ids.length + ' item' + (ids.length === 1 ? '' : 's') + ' added'); render();
   };
-  if ($('pcDel')) $('pcDel').onclick = function () { ask('Delete this saved calculation?', 'Delete').then(function (y) { if (y) Store.del('pricing', pcId).then(function () { PC = pcNew(); pcId = null; toast('Deleted'); render(); }, err); }); };
-  el.querySelectorAll('[data-pc]').forEach(function (d) { d.onclick = function () { var s = CACHE.pricing[d.dataset.pc]; if (!s) return; PC = JSON.parse(JSON.stringify(s)); delete PC._id; PC.lines = Object.assign(pcDefaults(), PC.lines || {}); pcId = d.dataset.pc; render(); window.scrollTo(0, 0); }; });
+}
+function pcExcelBasic(c) {
+  if (!window.XLSX) return toast('Excel library not loaded.');
+  var R = pcCalc(c), T = R.T;
+  var aoa = [['WELABS pricing sheet – for partner approval'], ['Title', c.title], ['Customer / reference', c.customer], ['Prepared by', ME.name], ['Date', today()], ['Profit method', c.marginMode === 'markup' ? 'Markup on cost' : 'Margin of selling price', 'Sheet profit %', num(c.margin)], [],
+    ['#', 'Product', 'Supplier', 'Qty', 'Unit price', 'Currency', 'Rate to SAR', 'Supplier price (SAR)'].concat(PC_LINES.map(function (l) { return l.n + ' (SAR)'; })).concat(['Total cost (SAR)', 'Profit %', 'Profit (SAR)', 'Selling price (SAR)', 'Cost / unit', 'Price / unit'])];
+  R.items.forEach(function (x, i) { var q = x.qty || 1; aoa.push([i + 1, x.it.product, x.it.supplier, x.qty, num(x.it.unitPrice), x.it.currency, num(x.it.fx), x.goods].concat(PC_LINES.map(function (l) { return x.a[l.k]; })).concat([x.cost, x.m, x.profit, x.sell, x.cost / q, x.sell / q])); });
+  aoa.push(['', 'TOTAL', '', '', '', '', '', T.goods].concat(PC_LINES.map(function (l) { return T[l.k]; })).concat([T.cost, Math.round(T.marginPct * 10) / 10, T.profit, T.sell]));
+  aoa.push([], ['Cost rates used'], ['Item', 'Basis', 'Rate']);
+  PC_LINES.forEach(function (l) { var L = c.lines[l.k] || {}; aoa.push([l.n, L.mode === 'sar' ? 'fixed SAR, shared by goods value' : l.bl, L.v ? L.v + (L.mode === 'sar' ? ' SAR' : '%') : '–']); });
+  aoa.push([], ['Selling price excl. VAT', T.sell], ['VAT ' + num(c.vat) + '%', T.vat], ['Total to customer', T.gross], [], ['Notes', c.notes], [], ['Partner approval'], ['Partner', 'Approve / Reject', 'Signature', 'Date']);
+  HUB.partners.forEach(function (p) { aoa.push([p.name, '', '', '']); });
+  var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{wch: 6}, {wch: 40}, {wch: 28}].concat(Array(20).fill({wch: 14}));
+  XLSX.utils.book_append_sheet(wb, ws, 'Pricing'); XLSX.writeFile(wb, 'WELABS_Pricing_' + String(c.title || 'sheet').replace(/[^\w\u0600-\u06FF-]+/g, '_').slice(0, 40) + '_' + today() + '.xlsx');
+}
+function pcExcel(c) {
+  var go = function () { try { pcExcelPro(c); } catch (e) { console.warn(e); pcExcelBasic(c); } };
+  if (window.ExcelJS) return go();
+  var s = document.createElement('script'); s.src = 'assets/exceljs.min.js'; s.onload = go; s.onerror = function () { pcExcelBasic(c); }; document.head.appendChild(s);
+}
+function pcExcelPro(c) {
+  var R = pcCalc(c), T = R.T, used = PC_LINES.filter(function (l) { return T[l.k]; });
+  var wb = new ExcelJS.Workbook(); wb.creator = 'WELABS Partners Hub';
+  var ws = wb.addWorksheet('Pricing', {pageSetup: {paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: {left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2}, horizontalCentered: true}, headerFooter: {oddFooter: '&LWELABS – internal, confidential&RPage &P of &N'}, views: [{showGridLines: false}]});
+  var hdr = ['#', 'Product', 'Supplier', 'Qty', 'Unit price', 'Supplier price SAR'].concat(used.map(function (l) { return l.n; })).concat(['Total cost SAR', 'Profit %', 'Price / unit SAR', 'Selling price SAR']);
+  var nC = hdr.length, NAVY = 'FF0B2E58', LINE = {style: 'thin', color: {argb: 'FFDCE3EC'}}, money = '#,##0.00';
+  ws.columns = hdr.map(function (h, i) { return {width: i === 0 ? 5 : i === 1 ? 38 : i === 2 ? 26 : i === 3 ? 14 : 14}; });
+  ws.mergeCells(1, 1, 1, nC); var a = ws.getCell(1, 1); a.value = 'WELABS – Pricing sheet for partner approval'; a.font = {bold: true, size: 16, color: {argb: NAVY}};
+  ws.mergeCells(2, 1, 2, nC); ws.getCell(2, 1).value = c.title || ''; ws.getCell(2, 1).font = {bold: true, size: 12};
+  ws.mergeCells(3, 1, 3, nC); ws.getCell(3, 1).value = 'Customer / reference: ' + (c.customer || '–') + '     Prepared by: ' + ME.name + '     Date: ' + today() + '     Profit: ' + (c.marginMode === 'markup' ? 'markup on cost' : 'margin of selling price') + ', sheet ' + num(c.margin) + '%'; ws.getCell(3, 1).font = {size: 10, color: {argb: 'FF5D6B80'}};
+  ws.getRow(1).height = 24;
+  var hr = ws.getRow(5); hr.values = hdr; hr.height = 30;
+  hr.eachCell(function (cell, i) { cell.font = {bold: true, color: {argb: 'FFFFFFFF'}, size: 10}; cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: NAVY}}; cell.alignment = {vertical: 'middle', horizontal: i > 3 ? 'right' : 'left', wrapText: true}; });
+  var r = 6;
+  R.items.forEach(function (x, i) {
+    var row = ws.getRow(r++); row.values = [i + 1, x.it.product, x.it.supplier, x.qty, num(x.it.unitPrice) + ' ' + x.it.currency + (x.it.currency !== 'SAR' ? ' @' + x.it.fx : ''), x.goods].concat(used.map(function (l) { return x.a[l.k]; })).concat([x.cost, x.m / 100, x.sell / (x.qty || 1), x.sell]);
+    row.eachCell({includeEmpty: true}, function (cell, ci) { cell.border = {bottom: LINE}; cell.alignment = {vertical: 'top', wrapText: ci === 2 || ci === 3, horizontal: ci > 3 ? 'right' : 'left'}; if (ci >= 6) cell.numFmt = ci === nC - 2 ? '0.0%' : money; if (i % 2) cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFF6F9FC'}}; });
+  });
+  var tr = ws.getRow(r++); tr.values = ['', 'TOTAL', '', '', '', T.goods].concat(used.map(function (l) { return T[l.k]; })).concat([T.cost, T.marginPct / 100, '', T.sell]);
+  tr.eachCell({includeEmpty: true}, function (cell, ci) { cell.font = {bold: true}; cell.border = {top: {style: 'medium', color: {argb: NAVY}}}; cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FFEAF1FA'}}; if (ci >= 6) { cell.numFmt = ci === nC - 2 ? '0.0%' : money; cell.alignment = {horizontal: 'right'}; } });
+  r++;
+  function section(title, rowsA, numCol) {
+    var h = ws.getRow(r++); h.getCell(2).value = title; h.getCell(2).font = {bold: true, size: 11, color: {argb: NAVY}};
+    rowsA.forEach(function (v) { var row = ws.getRow(r++); v.forEach(function (x, j) { var cell = row.getCell(2 + j); cell.value = x; cell.border = {bottom: LINE}; if (typeof x === 'number') { cell.numFmt = money; cell.alignment = {horizontal: 'right'}; } }); if (v.bold) row.eachCell(function (cell) { cell.font = {bold: true}; }); });
+    r++;
+  }
+  var sum = [['Total cost (SAR)', T.cost], ['Profit (SAR)', T.profit], ['Selling price excl. VAT (SAR)', T.sell], ['VAT ' + num(c.vat) + '% (SAR)', T.vat], ['Total to customer (SAR)', T.gross]]; sum[2].bold = sum[4].bold = true;
+  section('Summary', sum);
+  section('Cost rates used', PC_LINES.map(function (l) { var L = c.lines[l.k] || {}; return [l.n, L.v ? L.v + (L.mode === 'sar' ? ' SAR (whole sheet, shared by goods value)' : '% ' + l.bl.replace(/^% /, '')) : '–']; }));
+  if (c.notes) { var nr = ws.getRow(r++); nr.getCell(2).value = 'Notes: ' + c.notes; nr.getCell(2).alignment = {wrapText: true, vertical: 'top'}; ws.mergeCells(nr.number, 2, nr.number, Math.min(nC, 8)); nr.height = Math.min(120, 15 * (1 + Math.ceil(c.notes.length / 120))); r++; }
+  var ah = ws.getRow(r++); ['Partner approval', 'Approve / Reject', 'Signature', 'Date'].forEach(function (x, j) { var cell = ah.getCell(2 + j); cell.value = x; cell.font = {bold: true, color: {argb: 'FFFFFFFF'}}; cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: NAVY}}; });
+  HUB.partners.forEach(function (p) { var row = ws.getRow(r++); row.height = 28; for (var j = 0; j < 4; j++) { var cell = row.getCell(2 + j); if (!j) cell.value = p.name; cell.border = {top: LINE, bottom: LINE, left: LINE, right: LINE}; cell.alignment = {vertical: 'middle'}; } });
+  ws.pageSetup.printArea = 'A1:' + ws.getColumn(nC).letter + (r - 1); ws.pageSetup.printTitlesRow = '5:5';
+  wb.xlsx.writeBuffer().then(function (buf) { var b = new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), u = URL.createObjectURL(b), a2 = document.createElement('a'); a2.href = u; a2.download = 'WELABS_Pricing_' + String(c.title || 'sheet').replace(/[^\w\u0600-\u06FF-]+/g, '_').slice(0, 40) + '_' + today() + '.xlsx'; document.body.appendChild(a2); a2.click(); setTimeout(function () { URL.revokeObjectURL(u); a2.remove(); }, 1000); toast('Excel downloaded'); });
+}
+function pcPdf(c) {
+  var R = pcCalc(c), T = R.T, w = window.open('', '_blank');
+  if (!w) return toast('Please allow pop-ups for this site to create the PDF.');
+  var used = PC_LINES.filter(function (l) { return T[l.k]; });
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>WELABS pricing – ' + esc(c.title) + '</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:"Segoe UI",Arial,sans-serif;color:#1B2433;font-size:11px;margin:0}h1{font-size:18px;color:#0B2E58;margin:0}.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0B2E58;padding-bottom:8px;margin-bottom:10px}.hd img{height:42px}table{border-collapse:collapse;width:100%;margin-top:8px}th{background:#0B2E58;color:#fff;text-align:left;padding:5px;font-weight:600;font-size:10px}td{padding:5px;border-bottom:1px solid #DCE3EC;vertical-align:top}.it{table-layout:fixed}.it th,.it th.n{white-space:normal;padding:4px 3px;font-size:9px;line-height:1.2}.it td,.it td.n{padding:4px 3px}.it td{word-wrap:break-word}.it th:nth-child(1){width:2.5%}.it th:nth-child(2){width:16%}.it th:nth-child(3){width:10%}.it th:nth-child(4){width:4.5%}.it th:nth-child(5){width:6.5%}.it th:last-child{width:8%}.it th:nth-last-child(4){width:7%}.it td{font-size:9.5px}.it td.n{font-size:9px}td.n,th.n{text-align:right;white-space:nowrap}tr.t td{font-weight:700;border-top:2px solid #0B2E58;background:#F3F6FA}.meta td{border:0;padding:2px 10px 2px 0}.two{display:flex;gap:18px;margin-top:12px}.two>div{flex:1}.ap td{height:30px}.small{color:#5D6B80;font-size:10px}.btn{position:fixed;top:10px;right:10px;background:#0AA3AE;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}@media print{.btn{display:none}}</style></head><body>' +
+    '<button class="btn" onclick="print()">Save as PDF / Print</button>' +
+    '<div class="hd"><div><h1>Pricing sheet for partner approval</h1><div style="font-size:13px;margin-top:4px"><b>' + esc(c.title) + '</b></div></div><img src="' + esc(document.querySelector('link[rel=icon]').href) + '" alt="WELABS"></div>' +
+    '<table class="meta" style="width:auto;margin:0"><tr><td><b>Customer / reference:</b> ' + esc(c.customer || '–') + '</td><td><b>Prepared by:</b> ' + esc(ME.name) + '</td><td><b>Date:</b> ' + today() + '</td><td><b>Profit:</b> ' + (c.marginMode === 'markup' ? 'markup on cost' : 'margin of selling price') + ', sheet ' + num(c.margin) + '%</td></tr></table>' +
+    '<table class="it"><thead><tr><th>#</th><th>Product</th><th>Supplier</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Supplier price SAR</th>' + used.map(function (l) { return '<th class="n">' + esc(l.n) + '</th>'; }).join('') + '<th class="n">Total cost SAR</th><th class="n">Profit %</th><th class="n">Price / unit SAR</th><th class="n">Selling price SAR</th></tr></thead><tbody>' +
+    R.items.map(function (x, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.it.product) + '</td><td>' + esc(x.it.supplier) + '</td><td class="n">' + esc(x.qty) + '</td><td class="n">' + esc(x.it.unitPrice) + ' ' + esc(x.it.currency) + (x.it.currency !== 'SAR' ? '<br><span class="small">@ ' + esc(x.it.fx) + '</span>' : '') + '</td><td class="n">' + money(x.goods) + '</td>' + used.map(function (l) { return '<td class="n">' + money(x.a[l.k]) + '</td>'; }).join('') + '<td class="n">' + money(x.cost) + '</td><td class="n">' + (Math.round(x.m * 10) / 10) + '%</td><td class="n">' + money(x.sell / (x.qty || 1)) + '</td><td class="n"><b>' + money(x.sell) + '</b></td></tr>'; }).join('') +
+    '<tr class="t"><td></td><td>Total</td><td></td><td></td><td></td><td class="n">' + money(T.goods) + '</td>' + used.map(function (l) { return '<td class="n">' + money(T[l.k]) + '</td>'; }).join('') + '<td class="n">' + money(T.cost) + '</td><td class="n">' + (Math.round(T.marginPct * 10) / 10) + '%</td><td></td><td class="n">' + money(T.sell) + '</td></tr></tbody></table>' +
+    '<div class="two"><div><b style="color:#0B2E58">Cost rates used</b><table><tbody>' + PC_LINES.map(function (l) { var L = c.lines[l.k] || {}; return '<tr><td>' + esc(l.n) + '</td><td>' + (L.v ? esc(L.v) + (L.mode === 'sar' ? ' SAR (whole sheet)' : '% ' + esc(l.bl.replace(/^% /, ''))) : '–') + '</td></tr>'; }).join('') + '</tbody></table>' + (c.notes ? '<p><b>Notes:</b> ' + esc(c.notes).replace(/\n/g, '<br>') + '</p>' : '') + '</div>' +
+    '<div><b style="color:#0B2E58">Summary (SAR)</b><table><tbody><tr><td>Total cost</td><td class="n">' + money(T.cost) + '</td></tr><tr><td>Profit</td><td class="n">' + money(T.profit) + ' (' + (Math.round(T.marginPct * 10) / 10) + '% margin)</td></tr><tr class="t"><td>Selling price excl. VAT</td><td class="n">' + money(T.sell) + '</td></tr><tr><td>VAT ' + num(c.vat) + '%</td><td class="n">' + money(T.vat) + '</td></tr><tr class="t"><td>Total to customer</td><td class="n">' + money(T.gross) + '</td></tr></tbody></table></div>' +
+    '<div><b style="color:#0B2E58">Partner approval</b><table class="ap"><thead><tr><th>Partner</th><th>Approve / Reject</th><th>Signature</th><th>Date</th></tr></thead><tbody>' + HUB.partners.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td></td><td></td><td></td></tr>'; }).join('') + '</tbody></table></div></div>' +
+    '<p class="small" style="margin-top:10px">Internal WELABS document. Confidential. Prices are not published.</p></body></html>';
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 /* ---------- add supplier / catalogue ---------- */
