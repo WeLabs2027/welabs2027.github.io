@@ -678,6 +678,10 @@ img.pphoto{display:block;width:100%;object-fit:contain;mix-blend-mode:multiply}
   .pdimg img.pphoto{height:260px}
 }
 
+.eqcat{margin-top:30px}.eqhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.eqhead h3{margin:0}
+.pgrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
+@media (max-width:760px){.pgrid2{grid-template-columns:1fr 1fr;gap:10px}}
+
 .pgrid{align-items:stretch}
 .prod{display:flex;flex-direction:column;padding:0;overflow:hidden}
 .prod .pimg{background:linear-gradient(180deg,#F3F8FD,#E9F2FB);border-bottom:1px solid var(--line);padding:14px 18px 6px}
