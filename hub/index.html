@@ -211,6 +211,7 @@ tr:hover td{background:#F8FBFF;cursor:pointer}
   <a class="nv" data-v="requests"><svg><use href="#i-inbox"/></svg><span>Requests</span><span class="badge hidden" id="nbReq"></span></a>
   <a class="nv" data-v="pricing"><svg><use href="#i-calc"/></svg><span>Pricing</span></a>
   <a class="nv" data-v="sales"><svg><use href="#i-file"/></svg><span>Sales</span><span class="badge hidden" id="nbSales"></span></a>
+  <a class="nv" data-v="votes"><svg><use href="#i-chart"/></svg><span>Votes</span><span class="badge hidden" id="nbVote"></span></a>
   <a class="nv" data-v="database"><svg><use href="#i-db"/></svg><span>Database</span></a>
   <a class="nv" data-v="add"><svg><use href="#i-plus"/></svg><span>Add<span class="lb-long"> supplier / catalogue</span></span></a>
   <a class="nv" data-v="tools"><svg><use href="#i-grid"/></svg><span>Tools<span class="lb-long"> &amp; settings</span></span></a>
@@ -260,7 +261,7 @@ var TABLES = [
   ['Documents','Documents',['Document Ref','File Link','Original File Name','Document Type','Issuing Company','Supplier ID','Archive Folder','Date Received']],
   ['Price_History','Price history',['Price Entry ID','Product ID','Supplier ID','Quote / List Date','Unit Price','Currency','Valid Until','Price Status']]
 ];
-var ID_FMT = {Suppliers:['SUP-',4],Customers:['CUS-',4],Products:['PRD-',5],Contacts:['CON-',4],Communications:['COM-',5],Opportunities:['OPP-',4],Price_History:['PH-',5],Documents:['WL-DOC-{Y}-',4],sales:['WL-SO-{Y}-',4],quote:['WL-QT-{Y}-',4],contract:['WL-CT-{Y}-',4],gr:['WL-GR-{Y}-',4],dn:['WL-DN-{Y}-',4],invoice:['WL-INV-{Y}-',4]};
+var ID_FMT = {Suppliers:['SUP-',4],Customers:['CUS-',4],Products:['PRD-',5],Contacts:['CON-',4],Communications:['COM-',5],Opportunities:['OPP-',4],Price_History:['PH-',5],Documents:['WL-DOC-{Y}-',4],sales:['WL-SO-{Y}-',4],quote:['WL-QT-{Y}-',4],contract:['WL-CT-{Y}-',4],gr:['WL-GR-{Y}-',4],dn:['WL-DN-{Y}-',4],invoice:['WL-INV-{Y}-',4],sr:['WL-SR-{Y}-',4]};
 </script>
 <script src="assets/xlsx.full.min.js" defer></script>
 <script>
@@ -288,7 +289,7 @@ function fieldsOf(col) { return SCHEMA[col].fields; }
 function teamNames() { return HUB.partners.map(function (p) { return p.name; }); }
 
 /* ---------- data layer ---------- */
-var COLS = TABLES.map(function (t) { return t[0]; }).concat(['requests', 'meta', 'pricing', 'sales', 'approvals']);
+var COLS = TABLES.map(function (t) { return t[0]; }).concat(['requests', 'meta', 'pricing', 'sales', 'approvals', 'votes', 'ballots']);
 var PHOTOS = {}; function photoOf(id) { return PHOTOS[id] ? 'photos/' + id + '.jpg' : ''; }
 var HEAD = {'Purchase Price': 'Cost price (supplier)'};
 var CACHE = {}; COLS.forEach(function (c) { CACHE[c] = {}; });
@@ -341,7 +342,7 @@ function DemoStore() {
 function localNext(col) {
   var f = ID_FMT[col], pre = f[0].replace('{Y}', new Date().getFullYear()), max = 0;
   var ids = SCHEMA[col] ? rows(col).map(function (r) { return String(r[idKey(col)] || r._id || ''); }) : [];
-  if (!SCHEMA[col]) rows('sales').forEach(function (r) { ids.push(String(r._id), r.quote && r.quote.no, r.contract && r.contract.no, r.gr && r.gr.no, r.dnNo, r.invoice && r.invoice.no); });
+  if (!SCHEMA[col]) rows('sales').forEach(function (r) { ids.push(String(r._id), r.quote && r.quote.no, r.contract && r.contract.no, r.gr && r.gr.no, r.dnNo, r.invoice && r.invoice.no); (r.visits || []).forEach(function (x) { ids.push(x.reportNo); }); (r.invoices || []).forEach(function (x) { ids.push(x.no); }); });
   ids.forEach(function (id) { id = String(id || ''); if (id.indexOf(pre) === 0) { var n = parseInt(id.slice(pre.length), 10); if (n > max) max = n; } });
   return pre + String(max + 1).padStart(f[1], '0');
 }
@@ -476,7 +477,7 @@ function boot() {
     if (!u) return;
     $('sideUser').textContent = u.name; $('whoName').textContent = u.name; $('av').textContent = initials(u.name);
     Store.start();
-    go(location.hash.slice(1) || 'overview'); slBadge();
+    go(location.hash.slice(1) || 'overview'); slBadge(); vtBadge();
   });
 }
 
@@ -502,7 +503,7 @@ function beep() { try { var c = new (window.AudioContext || window.webkitAudioCo
 $('bell').onclick = function () { go('requests'); };
 
 /* ---------- router ---------- */
-var VIEW = 'overview', TITLES = {overview:'Overview', requests:'Requests', database:'Database', add:'Add supplier / catalogue', tools:'Tools & settings', pricing:'Pricing calculator', sales:'Sales: approval to invoice'};
+var VIEW = 'overview', TITLES = {overview:'Overview', requests:'Requests', database:'Database', add:'Add supplier / catalogue', tools:'Tools & settings', pricing:'Pricing calculator', sales:'Sales: approval to invoice', votes:'Partner votes'};
 var dbTable = 'Suppliers', dbQuery = '', dbPage = 0, dbSort = null, reqFilter = 'open', addResult = '';
 function go(v) {
   if (!TITLES[v]) v = 'overview';
@@ -515,10 +516,10 @@ function go(v) {
 }
 document.querySelectorAll('.nv').forEach(function (a) { a.onclick = function () { go(a.dataset.v); }; });
 var rq = null;
-listeners.push(function (col) { if (col === 'sales' || col === 'approvals') slBadge(); if (col === 'pricing' && VIEW === 'pricing' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#pc')) return; if ((col === 'sales' || col === 'approvals' || col === 'meta') && VIEW === 'sales' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#slD') && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; if (col === 'requests') updateBadges(); if (!ME) return; if (document.querySelector('.ov') && col !== 'requests') return; cancelAnimationFrame(rq); rq = requestAnimationFrame(render); });
+listeners.push(function (col) { if (col === 'sales' || col === 'approvals') slBadge(); if (col === 'votes' || col === 'ballots') vtBadge(); if (col === 'pricing' && VIEW === 'pricing' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#pc')) return; if ((col === 'sales' || col === 'approvals' || col === 'meta') && VIEW === 'sales' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#slD') && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; if (col === 'requests') updateBadges(); if (!ME) return; if (document.querySelector('.ov') && col !== 'requests') return; cancelAnimationFrame(rq); rq = requestAnimationFrame(render); });
 function render() {
   if (!ME) return;
-  var f = {sales: vSales, pricing: vPricing, overview: vOverview, requests: vRequests, database: vDatabase, add: vAdd, tools: vTools}[VIEW];
+  var f = {votes: vVotes, sales: vSales, pricing: vPricing, overview: vOverview, requests: vRequests, database: vDatabase, add: vAdd, tools: vTools}[VIEW];
   f($('view'));
 }
 
@@ -751,8 +752,8 @@ var PC_CUR = ['SAR','USD','EUR','CNY','TRY','GBP','AED','EGP'];
 var PC_COL = {goods:'#0B2E58', shipping:'#1E63C0', customs:'#6C8EBF', clearance:'#0AA3AE', admin:'#7FCBD1', risk:'#E5484D', indirect:'#B7791F', contingency:'#E9B949', profit:'#138A4B'};
 var PC = null, pcId = null;
 function pcDefaults() { var d = (CACHE.meta.pricing && CACHE.meta.pricing.lines) || {}; var o = {}; PC_LINES.forEach(function (l) { o[l.k] = d[l.k] ? {mode: d[l.k].mode || 'pct', v: d[l.k].v || ''} : {mode: 'pct', v: ''}; }); return o; }
-function pcItem(o) { return Object.assign({product: '', supplier: '', qty: '1', unitPrice: '', currency: 'SAR', fx: '1', margin: ''}, o || {}); }
-function pcNew() { var m = CACHE.meta.pricing || {}; return {title: '', customer: '', items: [pcItem()], lines: pcDefaults(), marginMode: m.marginMode || 'margin', margin: m.margin != null ? String(m.margin) : '', vat: m.vat != null ? String(m.vat) : '15', notes: ''}; }
+function pcItem(o) { return Object.assign({product: '', basis: '', supplier: '', qty: '1', unitPrice: '', currency: 'SAR', fx: '1', margin: ''}, o || {}); }
+function pcNew() { var m = CACHE.meta.pricing || {}; return {kind: 'products', title: '', customer: '', items: [pcItem()], lines: pcDefaults(), marginMode: m.marginMode || 'margin', margin: m.margin != null ? String(m.margin) : '', vat: m.vat != null ? String(m.vat) : '15', notes: ''}; }
 function pcUpgrade(s) { var c = JSON.parse(JSON.stringify(s)); delete c._id; if (!c.items) c.items = [pcItem({product: c.product, supplier: c.supplier, qty: c.qty, unitPrice: c.unitPrice, currency: c.currency, fx: c.fx})]; c.lines = Object.assign(pcDefaults(), c.lines || {}); return c; }
 function num(x) { var n = parseFloat(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(n) ? n : 0; }
 function money(n) { return (Math.round(n * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
@@ -779,7 +780,7 @@ function vPricing(el) {
   var saved = rows('pricing').sort(function (a, b) { return String(b._at || '').localeCompare(String(a._at || '')); });
   var prods = rows('Products');
   function iRow(it, i) {
-    return '<tr><td style="min-width:220px"><input type="text" list="pcPL" data-i="' + i + '" data-f="product" value="' + esc(it.product) + '" placeholder="Product (type to search)"></td>' +
+    return '<tr><td style="min-width:220px"><input type="text" list="pcPL" data-i="' + i + '" data-f="product" value="' + esc(it.product) + '" placeholder="' + (PC.kind === 'services' ? 'Service, e.g. PPM visit for HPLC' : 'Product (type to search)') + '">' + (PC.kind === 'services' ? '<select data-i="' + i + '" data-f="basis" style="margin-top:4px">' + SV_BASIS.map(function (b) { return '<option' + (b === (it.basis || 'Per visit') ? ' selected' : '') + '>' + b + '</option>'; }).join('') + '</select>' : '') + '</td>' +
       '<td style="min-width:150px"><input type="text" list="pcSL" data-i="' + i + '" data-f="supplier" value="' + esc(it.supplier) + '"></td>' +
       '<td style="width:80px"><input type="number" min="0" step="any" data-i="' + i + '" data-f="qty" value="' + esc(it.qty) + '"></td>' +
       '<td style="width:100px"><input type="number" min="0" step="any" data-i="' + i + '" data-f="unitPrice" value="' + esc(it.unitPrice) + '"></td>' +
@@ -790,11 +791,11 @@ function vPricing(el) {
       '<td><button class="x" data-rm="' + i + '" title="Remove item" aria-label="Remove item">×</button></td></tr>';
   }
   el.innerHTML = '<div id="pc">' +
-    '<div class="card"><div class="fgrid"><div><label for="pcT">Pricing sheet title</label><input type="text" id="pcT" placeholder="e.g. Quotation for Sample hospital, Jan 2027" value="' + esc(PC.title) + '"></div>' +
+    '<div class="card"><div class="fgrid"><div><label for="pcK">Sheet type</label><select id="pcK"><option value="products"' + (PC.kind !== 'services' ? ' selected' : '') + '>Products (supply)</option><option value="services"' + (PC.kind === 'services' ? ' selected' : '') + '>Services (per visit, monthly or yearly)</option></select></div><div><label for="pcT">Pricing sheet title</label><input type="text" id="pcT" placeholder="e.g. Quotation for Sample hospital, Jan 2027" value="' + esc(PC.title) + '"></div>' +
       '<div><label for="pcCu">Customer / reference</label><input type="text" id="pcCu" list="pcCL" value="' + esc(PC.customer) + '"><datalist id="pcCL">' + rows('Customers').map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Organization Name'] || '')) + '">'; }).join('') + '</datalist></div></div></div>' +
     '<div class="card" style="margin-top:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;flex:1">Items (' + PC.items.length + ')</h3><button class="btn sec sm" id="pcAdd">+ Add item</button><button class="btn sec sm" id="pcPick">+ Add from products</button></div>' +
     '<datalist id="pcPL">' + prods.slice(0, 3000).map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Product / Service Name'] || '')) + '">'; }).join('') + '</datalist><datalist id="pcSL">' + rows('Suppliers').map(function (r) { return '<option value="' + esc(r._id + ' – ' + (r['Company Name'] || '')) + '">'; }).join('') + '</datalist>' +
-    '<div class="tw" style="margin-top:10px;max-height:none"><table class="pct"><thead><tr><th>Product</th><th>Supplier</th><th>Qty</th><th>Unit price</th><th>Currency</th><th>Rate to SAR</th><th>Profit %</th><th style="text-align:right">Cost / unit</th><th style="text-align:right">Price / unit</th><th></th></tr></thead><tbody>' + PC.items.map(iRow).join('') + '</tbody></table></div>' +
+    '<div class="tw" style="margin-top:10px;max-height:none"><table class="pct"><thead><tr><th>' + (PC.kind === 'services' ? 'Service and billing basis' : 'Product') + '</th><th>' + (PC.kind === 'services' ? 'Subcontractor (if any)' : 'Supplier') + '</th><th>' + (PC.kind === 'services' ? 'Qty (visits, months or years)' : 'Qty') + '</th><th>' + (PC.kind === 'services' ? 'Cost per unit (labour, parts, travel)' : 'Unit price') + '</th><th>Currency</th><th>Rate to SAR</th><th>Profit %</th><th style="text-align:right">Cost / unit</th><th style="text-align:right">Price / unit</th><th></th></tr></thead><tbody>' + PC.items.map(iRow).join('') + '</tbody></table></div>' +
     '<div class="hint" style="margin-top:6px">Rate to SAR fills in 3.75 for USD (fixed peg); type today\u2019s rate for other currencies. Leave Profit % empty to use the sheet\u2019s profit %. Prices in SAR, before VAT.</div></div>' +
     '<div class="pc-grid" style="margin-top:14px"><div>' +
     '<div class="card"><h3>Costs added to the supplier price (whole sheet)</h3><div class="small muted" style="margin-bottom:6px">Each item can be a % or a fixed SAR amount for the whole shipment. Fixed amounts are shared across items by goods value.</div>' +
@@ -809,7 +810,7 @@ function vPricing(el) {
     '<div class="card list" style="margin-top:14px"><h3>Saved pricing sheets</h3>' + (saved.length ? saved.slice(0, 40).map(function (s) { var r = pcCalc(pcUpgrade(s)); return '<div class="it" data-pc="' + esc(s._id) + '"><div style="flex:1;min-width:0"><div class="t" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(s.title || s.product || 'Untitled') + '</div><div class="small muted">' + r.items.length + ' item' + (r.items.length === 1 ? '' : 's') + ' · ' + esc(s._by || '') + ' · ' + fmtTime(s._at) + '</div></div><div class="small" style="text-align:right;white-space:nowrap"><b>' + money(r.T.sell) + '</b><br><span class="muted">SAR excl. VAT</span></div></div>'; }).join('') : '<div class="empty">No saved sheets yet.</div>') + '</div>' +
     '</div></div></div>';
   function readForm() {
-    PC.title = $('pcT').value; PC.customer = $('pcCu').value; PC.marginMode = $('pcMM').value; PC.margin = $('pcM').value; PC.vat = $('pcV').value; PC.notes = $('pcN').value;
+    PC.kind = $('pcK').value; PC.title = $('pcT').value; PC.customer = $('pcCu').value; PC.marginMode = $('pcMM').value; PC.margin = $('pcM').value; PC.vat = $('pcV').value; PC.notes = $('pcN').value;
     el.querySelectorAll('[data-i]').forEach(function (inp) { PC.items[+inp.dataset.i][inp.dataset.f] = inp.value; });
     PC_LINES.forEach(function (l) { PC.lines[l.k] = {mode: el.querySelector('[data-lm="' + l.k + '"]').value, v: el.querySelector('[data-lv="' + l.k + '"]').value}; });
   }
@@ -832,7 +833,7 @@ function vPricing(el) {
       '<p class="small muted" style="margin:10px 0 0">Internal only. Prices are never shown on the website.</p>';
   }
   el.querySelectorAll('#pc input, #pc select, #pc textarea').forEach(function (i) { i.addEventListener('input', out); i.addEventListener('change', function () {
-    if (i.dataset.lm) { readForm(); render(); return; }
+    if (i.dataset.lm || i.id === 'pcK') { readForm(); render(); return; }
     if (i.dataset.f === 'currency') { var fx = el.querySelector('[data-i="' + i.dataset.i + '"][data-f="fx"]'); fx.value = i.value === 'SAR' ? '1' : i.value === 'USD' ? '3.75' : ''; }
     if (i.dataset.f === 'product') { var id = i.value.split(' – ')[0], pr = CACHE.Products[id]; var sp = el.querySelector('[data-i="' + i.dataset.i + '"][data-f="supplier"]'); if (pr && !sp.value && pr['Supplier ID']) sp.value = pr['Supplier ID'] + ' – ' + (nameOf('Suppliers', pr['Supplier ID']) || ''); }
     out(); }); });
@@ -946,10 +947,12 @@ var SL_STEPS = [
   ['gr', 'GR'], ['delivery', 'MIR / delivery note'], ['invoice', 'Invoice']
 ];
 var slOpen = null, slFilter = 'open', slDoc = '', slJump = '';
-var SL_DOCS = [['', 'Sales (all steps)'], ['quote', 'Quotations'], ['contract', 'Contracts'], ['gr', 'GR'], ['delivery', 'MIR / delivery notes'], ['invoice', 'Invoices']];
+var SL_DOCS = [['', 'Sales (all steps)'], ['quote', 'Quotations'], ['contract', 'Contracts'], ['gr', 'GR'], ['delivery', 'MIR / delivery notes'], ['invoice', 'Invoices'], ['sr', 'Service reports']];
 function slDocRows(kind) {
   var out = [];
   rows('sales').forEach(function (s) {
+    if (kind === 'invoice' && s.invoices) { (s.invoices || []).forEach(function (x) { out.push({s: s, no: x.no, date: x.date, cust: (s.quote && s.quote.customer) || '', amt: x.amount + x.vat, status: x.paid ? 'Paid ' + x.paid : x.zatcaNo ? 'Tax invoice ' + x.zatcaNo : 'Draft'}); }); }
+    if (kind === 'sr') { (s.visits || []).forEach(function (x) { if (x.reportNo) out.push({s: s, no: x.reportNo, date: x.done || '', cust: (s.quote && s.quote.customer) || '', amt: slTotals(s.snap).gross, status: x.type + ' visit ' + x.id + (x.signedBy ? ', signed by ' + x.signedBy : ', not signed')}); }); return; }
     var st = slStage(s), t = slTotals(s.snap), d = kind === 'delivery' ? s.delivery : s[kind], cust = (s.quote && s.quote.customer) || String(s.customer || '').replace(/^CUS-\d+\s+–\s+/, '');
     if (d && (kind !== 'contract' || d.no)) out.push({s: s, no: (kind === 'delivery' ? d.type + ' ' : '') + d.no, date: d.date || '', cust: cust, amt: t.gross, status: kind === 'contract' ? (d.signed ? 'Signed ' + d.signed : 'Draft, not signed') : kind === 'invoice' ? (d.paid ? 'Paid ' + d.paid : d.zatcaNo ? 'Tax invoice ' + d.zatcaNo : 'Draft') : 'Recorded'});
     else if (st === kind) out.push({s: s, no: '', date: '', cust: cust, amt: t.gross, status: 'Ready to create'});
@@ -975,12 +978,13 @@ function slStage(s) {
   if (!s.quote) return 'quote';
   if (!s.custOk) return 'customer';
   if (!s.contract || !s.contract.signed) return 'contract';
+  if (svIs(s)) return svStage(s);
   if (!s.gr) return 'gr';
   if (!s.delivery) return 'delivery';
   if (!s.invoice) return 'invoice';
   return 'done';
 }
-var SL_STAGE_LABEL = {approval: 'Waiting for partner approval', rejected: 'Rejected by partners', quote: 'Approved: issue the quotation', customer: 'Quotation sent: waiting for the customer', contract: 'Customer approved: prepare the contract', gr: 'Contract signed: record the GR', delivery: 'GR recorded: record the MIR or delivery note', invoice: 'Delivered: issue the invoice', done: 'Invoiced', cancelled: 'Cancelled'};
+var SL_STAGE_LABEL = {service: 'Contract active: visits and service reports', billing: 'Service invoice ready to issue', renewal: 'Renewal due', approval: 'Waiting for partner approval', rejected: 'Rejected by partners', quote: 'Approved: issue the quotation', customer: 'Quotation sent: waiting for the customer', contract: 'Customer approved: prepare the contract', gr: 'Contract signed: record the GR', delivery: 'GR recorded: record the MIR or delivery note', invoice: 'Delivered: issue the invoice', done: 'Invoiced', cancelled: 'Cancelled'};
 function slWaitingForMe() { var me = myEmail(); return rows('sales').filter(function (s) { if (s.cancelled || slStage(s) !== 'approval') return false; var V = slVotes(s); return !V.manual && V.others.some(function (p) { return p.email.toLowerCase() === me; }) && !V.map[me]; }); }
 function slBadge() { var b = $('nbSales'); if (!b) return; var n = ME ? slWaitingForMe().length : 0; b.textContent = n; b.classList.toggle('hidden', !n); }
 function slNo(kind) { return Store.nextId(kind); }
@@ -988,7 +992,7 @@ function slLog(s, text) { s.log = (s.log || []).concat([{at: nowIso(), by: ME.na
 function slSnap(c) {
   var R = pcCalc(c);
   return {
-    items: R.items.map(function (x) { var q = x.qty || 0; var name = String(x.it.product || '').replace(/^PRD-\d+\s+–\s+/, ''); var code = (String(x.it.product || '').match(/^(PRD-\d+)/) || [])[1] || ''; return {product: name, code: code, qty: q, unit: q ? Math.round(x.sell / q * 100) / 100 : 0, total: Math.round((q ? Math.round(x.sell / q * 100) / 100 : 0) * q * 100) / 100}; }),
+    items: R.items.map(function (x) { var q = x.qty || 0; var name = String(x.it.product || '').replace(/^PRD-\d+\s+–\s+/, ''); var code = (String(x.it.product || '').match(/^(PRD-\d+)/) || [])[1] || ''; return {product: name, code: code, basis: c.kind === 'services' ? (x.it.basis || 'Per visit') : '', qty: q, unit: q ? Math.round(x.sell / q * 100) / 100 : 0, total: Math.round((q ? Math.round(x.sell / q * 100) / 100 : 0) * q * 100) / 100}; }),
     vatPct: num(c.vat), notes: c.notes || '', cost: Math.round(R.T.cost * 100) / 100, profit: Math.round(R.T.profit * 100) / 100, marginPct: Math.round(R.T.marginPct * 10) / 10
   };
 }
@@ -1000,7 +1004,7 @@ function slFromSheet(pid) {
   var ex = rows('sales').filter(function (s) { return s.pricingId === pid && !s.cancelled; })[0];
   if (ex) { slOpen = ex._id; return go('sales'); }
   slNo('sales').then(function (id) {
-    var s = {no: id, title: c.title || 'Untitled', customer: c.customer || '', pricingId: pid, v: 1, snap: snap, proposer: myEmail(), proposerName: ME.name, created: today(), log: [], _by: ME.name, _at: nowIso()};
+    var s = {no: id, kind: c.kind === 'services' ? 'service' : 'product', title: c.title || 'Untitled', customer: c.customer || '', pricingId: pid, v: 1, snap: snap, proposer: myEmail(), proposerName: ME.name, created: today(), log: [], _by: ME.name, _at: nowIso()};
     slLog(s, 'Sent for partner approval (version 1).');
     return Store.save('sales', id, s).then(function () { slOpen = id; toast(id + ' sent for partner approval'); go('sales'); });
   }).catch(err);
@@ -1027,7 +1031,7 @@ function slVote(s, decision) {
 }
 function slSave(s, patch, logText) {
   var o = JSON.parse(JSON.stringify(s)); delete o._id; Object.assign(o, patch); if (logText) slLog(o, logText); o._by = ME.name; o._at = nowIso();
-  return Store.save('sales', s._id, o);
+  return Store.save('sales', s._id, o).then(function (r) { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); setTimeout(render, 0); return r; });
 }
 function vSales(el) {
   var list = rows('sales').sort(function (a, b) { return String(b._at || '').localeCompare(String(a._at || '')); });
@@ -1057,11 +1061,11 @@ function slCombo(id, label, val, opts, hint) { return '<div><label for="' + id +
 function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function slField(id, label, val, type, extra) { return '<div' + (type === 'textarea' ? ' class="wide"' : '') + '><label for="' + id + '">' + label + '</label>' + (type === 'textarea' ? '<textarea id="' + id + '"' + (extra || '') + '>' + esc(val) + '</textarea>' : type === 'select' ? '<select id="' + id + '">' + extra.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' : '<input type="' + (type || 'text') + '" id="' + id + '" value="' + esc(val) + '">') + '</div>'; }
 function slDetail(s) {
-  var V = slVotes(s), st = slStage(s), t = slTotals(s.snap), me = myEmail(), idx = SL_STEPS.map(function (x) { return x[0]; }).indexOf(st);
-  if (st === 'done') idx = SL_STEPS.length;
+  var V = slVotes(s), st = slStage(s), t = slTotals(s.snap), me = myEmail(), STEPS = svIs(s) ? SV_STEPS : SL_STEPS, idx = STEPS.map(function (x) { return x[0]; }).indexOf(st);
+  if (st === 'done') idx = STEPS.length; if (svIs(s) && (st === 'billing' || st === 'renewal')) idx = STEPS.map(function (x) { return x[0]; }).indexOf('service');
   var h = '<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:0"><h3 style="margin:0">' + esc(s._id) + ' · ' + esc(s.title) + '</h3><div class="small muted">' + esc(s.customer || 'No customer named') + ' · sent by ' + esc(s.proposerName || '') + ' on ' + esc(s.created || '') + ' · version ' + s.v + '</div></div>' +
     '<div style="text-align:right"><div class="pc-big" style="font-size:22px">' + money(t.sub) + ' SAR</div><div class="small muted">' + money(t.gross) + ' SAR with VAT ' + s.snap.vatPct + '%</div></div></div>' +
-    '<div class="sl-steps">' + SL_STEPS.map(function (x, i) { return '<span class="' + (i < idx ? 'ok' : i === idx ? 'now' : '') + '">' + (i < idx ? '✓ ' : '') + esc(x[1]) + '</span>'; }).join('') + '</div>' +
+    '<div class="sl-steps">' + (svIs(s) ? '<span class="now" style="background:#0AA3AE">Service</span>' : '') + STEPS.map(function (x, i) { return '<span class="' + (i < idx ? 'ok' : i === idx ? 'now' : '') + '">' + (i < idx ? '✓ ' : '') + esc(x[1]) + '</span>'; }).join('') + '</div>' +
     (s.cancelled ? '<div class="msg err">Cancelled: ' + esc(s.cancelled.reason || '') + '</div>' : '') + '</div>';
   // items (internal view shows cost too)
   h += '<div class="card" style="margin-top:12px"><h3>Items (selling prices, SAR)</h3><div class="tw"><table><thead><tr><th>#</th><th>Product</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit price</th><th style="text-align:right">Total</th></tr></thead><tbody>' +
@@ -1081,7 +1085,7 @@ function slDetail(s) {
   h += '<div class="card" id="st-quote" style="margin-top:12px"><h3>2. Quotation for the customer' + (s.quote ? ' · ' + esc(q.no) : '') + '</h3>' + (s.quote ? '<div class="small muted">Issued ' + esc(q.date) + ' by ' + esc(q.by) + ', valid ' + esc(q.validDays) + ' days.</div>' : '') +
     '<div class="fgrid">' + slCombo('qCust', 'Customer', q.customer || (s.customer && CACHE.Customers[String(s.customer).split(' – ')[0]] ? CACHE.Customers[String(s.customer).split(' – ')[0]]['Organization Name'] : String(s.customer || '').replace(/^CUS-\d+\s+–\s+/, '')), slCustOpts(), 'From Customers. Type a new name if it is not there yet.') + slCombo('qAttn', 'Attention / contact', q.attn || '', slContactOpts(q.customer || String(s.customer || '').replace(/^CUS-\d+\s+–\s+/, ''))) +
     slField('qValid', 'Valid for (days)', String(q.validDays || set.validDays || '30'), 'select', slUniq(['7', '15', '30', '45', '60', '90', String(q.validDays || set.validDays || '30')])) + slCombo('qDel', 'Delivery', q.delivery || set.delivery || '', slUniq(SL_DEL.concat(slPrev('quote.delivery')))) +
-    slCombo('qPay', 'Payment terms', q.payment || set.payment || '', slUniq(SL_PAY.concat(slPrev('quote.payment')))) + slCombo('qWar', 'Warranty', q.warranty || set.warranty || '', slUniq(SL_WAR.concat(slPrev('quote.warranty')))) +
+    slCombo('qPay', 'Payment terms', q.payment || set.payment || '', slUniq(SL_PAY.concat(slPrev('quote.payment')))) + (svIs(s) ? svQuoteFields(q, set) : slCombo('qWar', 'Warranty', q.warranty || set.warranty || '', slUniq(SL_WAR.concat(slPrev('quote.warranty'))))) +
     slField('qNotes', 'Notes on the quotation', q.notes != null ? q.notes : '', 'textarea') + '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (!s.custOk ? '<button class="btn" id="qIssue">' + (s.quote ? 'Save quotation changes' : 'Issue quotation number') + '</button>' : '') + (s.quote ? '<button class="btn teal" id="qPdf">Quotation PDF</button>' : '') + '</div>' +
     '<p class="small muted" style="margin:8px 0 0">The quotation shows selling prices, VAT and terms only. Company CR, VAT number and bank details come from Sales settings (Tools).</p></div>';
@@ -1094,9 +1098,10 @@ function slDetail(s) {
   // contract
   var k = s.contract;
   h += '<div class="card" id="st-contract" style="margin-top:12px"><h3>4. Contract' + (k ? ' · ' + esc(k.no) : '') + '</h3><div class="msg info">The contract text is a draft for legal review. Have it checked before anyone signs.</div>' +
-    '<div class="fgrid">' + slField('kText', 'Contract text (draft)', (k && k.text) || slContractText(s), 'textarea', ' style="min-height:260px;font-family:inherit"') + slField('kSigned', 'Date signed by both parties (leave empty until signed)', (k && k.signed) || '', 'date') + slField('kLink', 'Link to the signed contract (OneDrive)', (k && k.link) || '', 'text') + '</div>' +
+    '<div class="fgrid">' + (svIs(s) ? svContractFields(s) : '') + slField('kText', 'Contract text (draft)', (k && k.text) || (svIs(s) ? svContractText(s) : slContractText(s)), 'textarea', ' style="min-height:260px;font-family:inherit"') + slField('kSigned', 'Date signed by both parties (leave empty until signed)', (k && k.signed) || '', 'date') + slField('kLink', 'Link to the signed contract (OneDrive)', (k && k.link) || '', 'text') + '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (!s.gr ? '<button class="btn" id="kSave">' + (k ? 'Save contract' : 'Create contract number') + '</button>' : '') + (k ? '<button class="btn teal" id="kPdf">Contract PDF (draft)</button>' : '') + '</div></div>';
   if (!k || !k.signed) return h + slLogHtml(s) + slCancelHtml(s);
+  if (svIs(s)) return h + svDetail(s) + slLogHtml(s) + slCancelHtml(s);
   // GR
   var g = s.gr;
   h += '<div class="card" id="st-gr" style="margin-top:12px"><h3>5. GR (goods receipt)</h3>' + (g ? '<div class="msg ok">GR ' + esc(g.no) + ' on ' + esc(g.date) + ' · issued by ' + esc(g.issuer) + (g.from ? ' · from ' + esc(g.from) : '') + (g.receiver ? ' · received by ' + esc(g.receiver) : '') + (g.ref ? ' · ref ' + esc(g.ref) : '') + ' · recorded by ' + esc(g.by) + (g.note ? '<br>' + esc(g.note) : '') + (g.link ? ' <a target="_blank" rel="noopener" href="' + esc(g.link) + '">Open</a>' : '') + '</div>' :
@@ -1120,6 +1125,7 @@ function slCancelHtml(s) { return s.cancelled || s.invoice ? '' : '<div style="m
 function slBind(s) {
   function v(id) { var e = $(id); return e ? e.value.trim() : ''; }
   function link(x) { return /^https:\/\//.test(x) ? x : ''; }
+  if (svIs(s)) svBind(s);
   if ($('slYes')) $('slYes').onclick = function () { slVote(s, 'approve'); };
   if ($('slNo')) $('slNo').onclick = function () { slVote(s, 'reject'); };
   if ($('slMan')) $('slMan').onclick = function () { var note = $('mNote').value.trim().slice(0, 500), lk = $('mLink').value.trim(); if (!note) return toast('Please say how the partners approved.'); ask('Confirm, as ' + ME.name + ', that the partners approved ' + s._id + ' version ' + s.v + ' outside the hub? This is recorded with your account and cannot be changed.', 'Confirm').then(function (y) { if (!y) return; Store.save('approvals', s._id + '_' + s.v + '_manual', {sale: s._id, v: s.v, email: myEmail(), name: ME.name, decision: 'manual', comment: note, link: /^https:\/\//.test(lk) ? lk.slice(0, 500) : '', at: nowIso()}).then(function () { toast('Manual confirmation recorded'); }, err); }); };
@@ -1128,7 +1134,7 @@ function slBind(s) {
   if ($('slSync')) $('slSync').onclick = function () { slResync(s); };
   if ($('slOpenPc')) $('slOpenPc').onclick = function () { var p = CACHE.pricing[s.pricingId]; if (!p) return toast('The pricing sheet was deleted.'); PC = pcUpgrade(p); pcId = s.pricingId; go('pricing'); };
   if ($('slCancel')) $('slCancel').onclick = function () { ask('Cancel ' + s._id + '? It stays in the list under All.', 'Cancel sale').then(function (y) { if (y) slSave(s, {cancelled: {at: nowIso(), by: ME.name, reason: 'Cancelled by ' + ME.name}}, 'Sale cancelled.').then(function () { toast('Cancelled'); }, err); }); };
-  function quoteData() { return {customerId: slCustId(v('qCust')), customer: v('qCust'), attn: v('qAttn'), validDays: v('qValid') || '30', delivery: v('qDel'), payment: v('qPay'), warranty: v('qWar'), notes: v('qNotes')}; }
+  function quoteData() { return {customerId: slCustId(v('qCust')), customer: v('qCust'), attn: v('qAttn'), validDays: v('qValid') || '30', delivery: v('qDel'), payment: v('qPay'), warranty: v('qWar'), notes: v('qNotes'), svc: svIs(s) ? svQuoteData(v) : null}; }
   if ($('qIssue')) $('qIssue').onclick = function () {
     var q = quoteData(); if (!q.customer) return toast('Please fill in the customer.');
     if (s.quote) return slSave(s, {quote: Object.assign({}, s.quote, q)}, 'Quotation ' + s.quote.no + ' details changed.').then(function () { toast('Saved'); }, err);
@@ -1137,7 +1143,7 @@ function slBind(s) {
   if ($('qPdf')) $('qPdf').onclick = function () { slPrint(s, 'quote'); };
   if ($('cSave')) $('cSave').onclick = function () { var c = {date: v('cDate'), method: v('cMethod'), ref: v('cRef'), approver: v('cBy'), link: link(v('cLink')), by: ME.name, at: nowIso()}; if (!c.date) return toast('Please enter the date.'); slSave(s, {custOk: c}, 'Customer approval recorded (' + c.method + (c.ref ? ' ' + c.ref : '') + ').').then(function () { toast('Customer approval recorded'); }, err); };
   if ($('kSave')) $('kSave').onclick = function () {
-    var k = {text: $('kText').value, signed: v('kSigned'), link: link(v('kLink'))};
+    var k = {text: $('kText').value, signed: v('kSigned'), link: link(v('kLink'))}; if (svIs(s)) { k.svc = svContractData(v, s); if (!k.svc.start || !k.svc.end || k.svc.end <= k.svc.start) return toast('Please check the contract start and end dates.'); }
     if (s.contract) return slSave(s, {contract: Object.assign({}, s.contract, k)}, k.signed && !s.contract.signed ? 'Contract ' + s.contract.no + ' signed on ' + k.signed + '.' : 'Contract ' + s.contract.no + ' changed.').then(function () { toast('Contract saved'); }, err);
     slNo('contract').then(function (no) { k.no = no; k.date = today(); k.by = ME.name; k.text = k.text.replace(/\[contract number\]/g, no); return slSave(s, {contract: k}, 'Contract ' + no + ' created (draft).').then(function () { toast('Contract ' + no + ' created'); }); }).catch(err);
   };
@@ -1167,20 +1173,24 @@ function slContractText(s) {
 function slPrint(s, kind) {
   var w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site to create the PDF.');
   var t = slTotals(s.snap), q = s.quote || {}, co = slSettings(), logo = esc(document.querySelector('link[rel=icon]').href);
-  var title = {quote: 'Quotation', contract: 'Supply agreement (draft)', dn: 'Delivery note', invoice: 'Invoice (draft)'}[kind];
-  var no = {quote: q.no, contract: s.contract && s.contract.no, dn: s.dnNo, invoice: s.invoice && s.invoice.no}[kind];
-  var dt = {quote: q.date, contract: s.contract && s.contract.date, dn: today(), invoice: s.invoice && s.invoice.date}[kind];
+  var title = {quote: 'Quotation', contract: svIs(s) ? 'Maintenance service agreement (draft)' : 'Supply agreement (draft)', dn: 'Delivery note', invoice: 'Invoice (draft)', sr: 'Service report'}[kind];
+  var no = {quote: q.no, contract: s.contract && s.contract.no, dn: s.dnNo, invoice: s.invoice && s.invoice.no, sr: s._visit && s._visit.reportNo || '________'}[kind];
+  var dt = {quote: q.date, contract: s.contract && s.contract.date, dn: today(), invoice: s.invoice && s.invoice.date, sr: s._visit && s._visit.done || '________'}[kind];
   var coLines = [co.legalName || 'WELABS', co.address, co.cr ? 'CR ' + co.cr : '', co.vat ? 'VAT no. ' + co.vat : '', co.phone, co.email].filter(Boolean).map(esc).join('<br>');
   var css = '@page{size:A4;margin:14mm}body{font-family:"Segoe UI",Arial,sans-serif;color:#1B2433;font-size:11.5px;margin:0}h1{font-size:22px;color:#0B2E58;margin:0}.hd{display:flex;justify-content:space-between;border-bottom:3px solid #0B2E58;padding-bottom:10px;margin-bottom:12px}.hd img{height:52px}table{border-collapse:collapse;width:100%}th{background:#0B2E58;color:#fff;text-align:left;padding:6px;font-size:10.5px}td{padding:6px;border-bottom:1px solid #DCE3EC;vertical-align:top}.n{text-align:right;white-space:nowrap}.two{display:flex;gap:24px;margin:10px 0}.two>div{flex:1}.tot td{border:0;padding:3px 6px}.tot tr.g td{font-weight:700;font-size:13px;border-top:2px solid #0B2E58}.box{border:1px solid #DCE3EC;border-radius:6px;padding:8px 10px}.warn{border:2px solid #E5484D;color:#B42318;padding:8px 10px;border-radius:6px;font-weight:600;margin:8px 0}.sig td{height:46px;border:1px solid #DCE3EC}.small{color:#5D6B80;font-size:10px}pre{white-space:pre-wrap;font-family:inherit;font-size:11.5px;line-height:1.55}.btn{position:fixed;top:10px;right:10px;background:#0AA3AE;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}@media print{.btn{display:none}}';
   var head = '<button class="btn" onclick="print()">Save as PDF / Print</button><div class="hd"><div><h1>' + esc(title) + '</h1><div style="margin-top:4px;font-size:13px"><b>No. ' + esc(no || '') + '</b> · Date ' + esc(dt || '') + '</div></div><div style="text-align:right"><img src="' + logo + '" alt="WELABS"><div class="small">' + coLines + '</div></div></div>';
   var to = '<div class="two"><div class="box"><b>To</b><br>' + esc(q.customer || s.customer || '') + (q.attn ? '<br>Attn: ' + esc(q.attn) : '') + '</div><div class="box"><b>Reference</b><br>' + (kind !== 'quote' && q.no ? 'Quotation ' + esc(q.no) + '<br>' : '') + (s.custOk && s.custOk.ref ? 'Customer ref ' + esc(s.custOk.ref) + '<br>' : '') + (kind === 'invoice' && s.delivery ? esc(s.delivery.type) + ' ' + esc(s.delivery.no) + ' (' + esc(s.delivery.date) + ')<br>' : '') + (kind === 'quote' ? 'Valid for ' + esc(q.validDays || '30') + ' days' : '') + '</div></div>';
-  var showPrice = kind !== 'dn';
+  var showPrice = kind !== 'dn' && kind !== 'sr';
   var items = '<table><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th>' + (showPrice ? '<th class="n">Unit price (SAR)</th><th class="n">Total (SAR)</th>' : '<th class="n">Received qty</th><th>Remarks</th>') + '</tr></thead><tbody>' +
-    s.snap.items.map(function (i, k) { return '<tr><td>' + (k + 1) + '</td><td>' + esc(i.product) + (i.code ? ' <span class="small">(' + esc(i.code) + ')</span>' : '') + '</td><td class="n">' + esc(i.qty) + '</td>' + (showPrice ? '<td class="n">' + money(i.unit) + '</td><td class="n">' + money(i.total) + '</td>' : '<td></td><td></td>') + '</tr>'; }).join('') + '</tbody></table>';
+    s.snap.items.map(function (i, k) { return '<tr><td>' + (k + 1) + '</td><td>' + esc(i.product) + (i.basis ? ' <span class="small">– ' + esc(i.basis) + '</span>' : '') + (i.code ? ' <span class="small">(' + esc(i.code) + ')</span>' : '') + '</td><td class="n">' + esc(i.qty) + '</td>' + (showPrice ? '<td class="n">' + money(i.unit) + '</td><td class="n">' + money(i.total) + '</td>' : '<td></td><td></td>') + '</tr>'; }).join('') + '</tbody></table>';
   var totals = showPrice ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><table class="tot" style="width:auto"><tr><td>Subtotal excl. VAT</td><td class="n">' + money(t.sub) + ' SAR</td></tr><tr><td>VAT ' + s.snap.vatPct + '%</td><td class="n">' + money(t.vat) + ' SAR</td></tr><tr class="g"><td>Total incl. VAT</td><td class="n">' + money(t.gross) + ' SAR</td></tr></table></div>' : '';
   var body = '';
-  if (kind === 'quote') body = to + items + totals + '<div class="box" style="margin-top:12px"><b>Terms</b><br>' + [q.delivery ? 'Delivery: ' + esc(q.delivery) : '', q.payment ? 'Payment: ' + esc(q.payment) : '', q.warranty ? 'Warranty: ' + esc(q.warranty) : '', 'Prices in Saudi riyals. This quotation is valid for ' + esc(q.validDays || '30') + ' days from its date.', q.notes ? esc(q.notes).replace(/\n/g, '<br>') : ''].filter(Boolean).join('<br>') + '</div>' + '<table class="sig" style="margin-top:16px"><tr><th>For WELABS</th><th>Accepted by the customer (name, signature, stamp, date)</th></tr><tr><td></td><td></td></tr></table>';
+  if (kind === 'quote') body = to + items + totals + '<div class="box" style="margin-top:12px"><b>Terms</b><br>' + [q.delivery ? 'Delivery: ' + esc(q.delivery) : '', q.payment ? 'Payment: ' + esc(q.payment) : '', q.warranty && !svIs(s) ? 'Warranty: ' + esc(q.warranty) : '', q.svc ? ['Contract period: ' + esc(q.svc.period), 'Coverage: ' + esc(q.svc.coverage), 'PPM visits per year: ' + esc(q.svc.ppm), 'Response time for breakdowns: ' + esc(q.svc.response), 'Billing: ' + esc(q.svc.billing), q.svc.assets ? 'Equipment covered:<br>' + esc(q.svc.assets).replace(/\n/g, '<br>') : ''].filter(Boolean).join('<br>') : '', 'Prices in Saudi riyals. This quotation is valid for ' + esc(q.validDays || '30') + ' days from its date.', q.notes ? esc(q.notes).replace(/\n/g, '<br>') : ''].filter(Boolean).join('<br>') + '</div>' + '<table class="sig" style="margin-top:16px"><tr><th>For WELABS</th><th>Accepted by the customer (name, signature, stamp, date)</th></tr><tr><td></td><td></td></tr></table>';
   if (kind === 'contract') body = '<div class="warn">DRAFT FOR LEGAL REVIEW. Not valid until reviewed and signed by both parties.</div><pre>' + esc((s.contract && s.contract.text || '').replace(/\[date\]/g, s.contract && s.contract.signed || '[date]')) + '</pre><h3 style="color:#0B2E58">Schedule 1: Items</h3>' + items + totals;
+  if (kind === 'sr') { var vv = s._visit || {}, sv = svC(s), al = String(sv.assets || '').split('\n').filter(Boolean); while (al.length < 4) al.push(''); body = to + '<div class="two"><div class="box"><b>Visit</b><br>' + esc(vv.type || '') + ' visit ' + esc(vv.id || '') + (vv.problem ? '<br>Problem reported: ' + esc(vv.problem) : '') + '<br>Contract ' + esc(s.contract && s.contract.no || '') + ' · ' + esc(sv.coverage || '') + '</div><div class="box"><b>Engineer</b><br>' + esc(vv.engineer || '') + '<br>Arrival: ______ Departure: ______</div></div>' +
+    '<table><thead><tr><th style="width:30%">Equipment (model, serial no., location)</th><th>Work done / checks (PPM checklist, tests, calibration)</th><th style="width:16%">Result</th></tr></thead><tbody>' + al.map(function (a) { return '<tr><td style="height:46px">' + esc(a) + '</td><td></td><td>OK / Not OK</td></tr>'; }).join('') + '</tbody></table>' +
+    '<table style="margin-top:10px"><thead><tr><th>Spare parts used (part no., qty)</th><th>Findings and recommendations</th></tr></thead><tbody><tr><td style="height:70px"></td><td></td></tr></tbody></table><p class="small">Equipment status after the visit: ☐ Working normally ☐ Working with limits ☐ Out of service</p>' +
+    '<table class="sig" style="margin-top:12px"><tr><th>Engineer (name, signature, date)</th><th>Customer (name, signature, stamp, date)</th></tr><tr><td></td><td></td></tr></table>'; }
   if (kind === 'dn') body = to + items + '<table class="sig" style="margin-top:16px"><tr><th>Delivered by (WELABS)</th><th>Received by the customer (name, signature, stamp, date)</th></tr><tr><td></td><td></td></tr></table><p class="small">Please check the items on delivery and note any shortage or damage above.</p>';
   if (kind === 'invoice') body = '<div class="warn">DRAFT for checking figures. This is not a tax invoice. The tax invoice is issued from WELABS\u2019 ZATCA-compliant e-invoicing system' + (s.invoice && s.invoice.zatcaNo ? ' (no. ' + esc(s.invoice.zatcaNo) + ')' : '') + '.</div>' + to + items + totals + '<div class="box" style="margin-top:12px">' + ([s.invoice && s.invoice.terms ? 'Payment terms: ' + esc(s.invoice.terms) : '', s.invoice && s.invoice.due ? 'Payment due: ' + esc(s.invoice.due) : '', co.bank ? 'Bank: ' + esc(co.bank) : '', co.iban ? 'IBAN: ' + esc(co.iban) : ''].filter(Boolean).join('<br>') || 'Payment details: see the tax invoice.') + '</div>';
   var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(title + ' ' + (no || '')) + '</title><style>' + css + '</style></head><body>' + head + body + '<p class="small" style="margin-top:14px">' + esc(s._id) + ' · version ' + s.v + '</p></body></html>';
@@ -1195,6 +1205,214 @@ function slSettingsCard(isAdmin) {
 function slSettingsBind(isAdmin) {
   if (!$('ssSave')) return; if (!isAdmin) $('ssReq').readOnly = true;
   $('ssSave').onclick = function () { function v(id) { return $(id).value.trim(); } var o = {required: isAdmin ? v('ssReq') : (slSettings().required || '1'), legalName: v('ssName'), cr: v('ssCr'), vat: v('ssVat'), address: v('ssAddr'), phone: v('ssPh'), email: v('ssEm'), bank: v('ssBank'), iban: v('ssIban'), validDays: v('ssVal'), delivery: v('ssDel'), payment: v('ssPay'), warranty: v('ssWar'), _by: ME.name, _at: nowIso()}; Store.save('meta', 'sales', o).then(function () { toast('Sales settings saved'); }, err); };
+}
+
+/* ---------- services: contract, visit schedule, service reports, billing, renewal ---------- */
+var SV_BASIS = ['One-off', 'Per visit', 'Monthly', 'Yearly'];
+var SV_COVER = ['AMC: labour and PPM visits (spare parts charged separately)', 'CMC: labour, PPM visits and spare parts', 'Per call: visits on request, no contract'];
+var SV_BILL = ['Yearly in advance', 'Quarterly in advance', 'Monthly in arrears', 'Per visit (after the signed service report)', 'One-off (after completion)'];
+var SV_RESP = ['4 hours', '8 hours', '24 hours', '48 hours', 'Next working day'];
+var SV_PERIOD = ['12 months', '24 months', '36 months', '6 months', 'One visit'];
+var SV_STEPS = [['approval', 'Partner approval'], ['quote', 'Quotation'], ['customer', 'Customer approval'], ['contract', 'Service contract'], ['service', 'Visits and service reports'], ['billing', 'Invoices'], ['renewal', 'Renewal']];
+function svIs(s) { return s && s.kind === 'service'; }
+function svMonths(p) { var m = String(p || '').match(/(\d+)\s*month/); return m ? +m[1] : /visit/i.test(p || '') ? 0 : 12; }
+function svAddMonths(d, n) { var x = new Date(d + 'T00:00:00'); if (isNaN(x)) return ''; x.setMonth(x.getMonth() + n); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); }
+function svDays(d) { var x = new Date(d + 'T00:00:00'); return isNaN(x) ? NaN : Math.round((x - new Date(today() + 'T00:00:00')) / 864e5); }
+function svC(s) { return (s.contract && s.contract.svc) || {}; }
+function svPeriods(s) {
+  var c = svC(s), t = slTotals(s.snap), b = c.billing || SV_BILL[0], months = Math.max(1, Math.round((new Date(c.end + 'T00:00:00') - new Date(c.start + 'T00:00:00')) / (30.44 * 864e5))) || 12;
+  var list = [], n, i;
+  if (/^Per visit/.test(b)) { var vs = (s.visits || []); n = Math.max(1, vs.filter(function (v) { return v.type === 'PPM'; }).length); vs.forEach(function (v, k) { if (v.type !== 'PPM' && !v.billable) return; list.push({key: 'V' + v.id, label: (v.type === 'PPM' ? 'PPM visit ' : 'Corrective visit ') + v.id + (v.done ? ' on ' + v.done : ''), from: v.done || '', ready: !!(v.done && v.reportNo && v.signedBy), wait: 'after the visit and signed service report', amt: v.type === 'PPM' ? t.sub / n : num(v.charge)}); }); return list; }
+  if (/^One-off/.test(b)) return [{key: 'P1', label: 'Service on completion', from: '', ready: (s.visits || []).length > 0 && (s.visits || []).every(function (v) { return v.done; }), wait: 'after all visits are done', amt: t.sub}];
+  var step = /^Monthly/.test(b) ? 1 : /^Quarterly/.test(b) ? 3 : 12; n = Math.max(1, Math.ceil(months / step));
+  for (i = 0; i < n; i++) { var st = svAddMonths(c.start, i * step), en = svAddMonths(c.start, (i + 1) * step), arrears = /arrears/.test(b), from = arrears ? en : st;
+    list.push({key: 'P' + (i + 1), label: (step === 1 ? 'Month ' : step === 3 ? 'Quarter ' : 'Year ') + (i + 1) + ': ' + st + ' to ' + en, from: from, ready: from && svDays(from) <= 0, wait: 'from ' + from, amt: t.sub / n}); }
+  return list;
+}
+function svInv(s, key) { return (s.invoices || []).filter(function (x) { return x.key === key; })[0]; }
+function svStage(s) {
+  var c = svC(s), P = svPeriods(s), allPaid = P.length && P.every(function (p) { var x = svInv(s, p.key); return x && x.paid; });
+  if (c.end && svDays(c.end) < 0 && allPaid) return s.renewedBy ? 'done' : 'renewal';
+  if (c.end && svDays(c.end) <= 60 && !s.renewedBy) return 'renewal';
+  if (P.some(function (p) { return p.ready && !svInv(s, p.key); })) return 'billing';
+  return 'service';
+}
+function svQuoteFields(q, set) {
+  var sv = q.svc || {};
+  return slCombo('qPer', 'Contract period', sv.period || '12 months', SV_PERIOD) + slField('qCov', 'Coverage', sv.coverage || SV_COVER[0], 'select', SV_COVER) +
+    slField('qPpm', 'PPM visits per year', String(sv.ppm != null ? sv.ppm : '4'), 'select', ['0', '1', '2', '3', '4', '6', '12']) + slCombo('qResp', 'Response time for breakdowns', sv.response || '24 hours', SV_RESP) +
+    slField('qBill', 'Billing', sv.billing || SV_BILL[0], 'select', SV_BILL) + slField('qAssets', 'Equipment covered (one per line: equipment, model, serial no., location)', sv.assets || '', 'textarea');
+}
+function svQuoteData(v) { return {period: v('qPer'), coverage: v('qCov'), ppm: v('qPpm'), response: v('qResp'), billing: v('qBill'), assets: $('qAssets') ? $('qAssets').value.trim() : ''}; }
+function svContractFields(s) {
+  var c = svC(s), q = (s.quote && s.quote.svc) || {}, start = c.start || today(), months = svMonths(c.period || q.period) || 12;
+  return slField('kStart', 'Contract start', start, 'date') + slField('kEnd', 'Contract end', c.end || svAddMonths(start, months), 'date') +
+    slField('kCov', 'Coverage', c.coverage || q.coverage || SV_COVER[0], 'select', SV_COVER) + slField('kPpm', 'PPM visits per year', String(c.ppm != null ? c.ppm : (q.ppm != null ? q.ppm : '4')), 'select', ['0', '1', '2', '3', '4', '6', '12']) +
+    slCombo('kResp', 'Response time', c.response || q.response || '24 hours', SV_RESP) + slField('kBill', 'Billing', c.billing || q.billing || SV_BILL[0], 'select', SV_BILL) +
+    slField('kAssets', 'Equipment covered', c.assets != null ? c.assets : (q.assets || ''), 'textarea');
+}
+function svContractData(v, s) { return {start: v('kStart'), end: v('kEnd'), coverage: v('kCov'), ppm: v('kPpm'), response: v('kResp'), billing: v('kBill'), assets: $('kAssets').value.trim(), period: (s.quote && s.quote.svc && s.quote.svc.period) || ''}; }
+function svContractText(s) {
+  var t = slTotals(s.snap), q = s.quote || {}, sv = q.svc || {}, c = s.custOk || {}, co = slSettings();
+  return 'DRAFT FOR LEGAL REVIEW – NOT SIGNED\n\nMaintenance service agreement no. [contract number]\n\nThis agreement is made on [date] between:\n1. ' + (co.legalName || 'WELABS [legal name]') + ', CR ' + (co.cr || '[CR number]') + ', ' + (co.address || '[address]') + ' ("the Service Provider"); and\n2. ' + (q.customer || '[customer]') + ' ("the Client").\n\n' +
+    '1. Scope. The Service Provider maintains the equipment in Schedule 1 under quotation ' + (q.no || '') + ' dated ' + (q.date || '') + ', accepted by the Client by ' + (c.method || '') + (c.ref ? ' ' + c.ref : '') + ' on ' + (c.date || '') + '.\n' +
+    '2. Coverage. ' + (sv.coverage || '[AMC or CMC]') + '.\n' +
+    '3. Preventive maintenance. ' + (sv.ppm || '[number]') + ' planned PPM visit(s) per year, following the manufacturer\u2019s procedures. Each visit ends with a service report signed by the Client.\n' +
+    '4. Breakdowns. The Service Provider responds within ' + (sv.response || '[time]') + ' of the Client\u2019s call during working hours. [Uptime target and exclusions to be agreed.]\n' +
+    '5. Term. ' + (sv.period || '12 months') + ' from [start date]. Renewal by written agreement before the end date.\n' +
+    '6. Price and billing. ' + money(t.sub) + ' SAR excluding VAT for the term; VAT ' + s.snap.vatPct + '% ' + money(t.vat) + ' SAR; total ' + money(t.gross) + ' SAR. Billing: ' + (sv.billing || '[billing]') + '. Payment: ' + (q.payment || '[payment terms]') + ', against the Service Provider\u2019s tax invoice.\n' +
+    '7. Exclusions. Damage from misuse, power faults, unauthorised repairs, consumables and accessories unless stated in Schedule 1.\n' +
+    '8. Governing law. The laws of the Kingdom of Saudi Arabia. Disputes go to the competent courts in [city].\n\nSchedule 1: equipment covered\n' + (sv.assets || '[equipment, model, serial no., location]') +
+    '\n\nFor the Service Provider: name, title, signature, date\nFor the Client: name, title, signature, date';
+}
+function svSchedule(s) {
+  var c = svC(s), ppm = parseInt(c.ppm, 10) || 0, months = Math.max(1, Math.round((new Date(c.end + 'T00:00:00') - new Date(c.start + 'T00:00:00')) / (30.44 * 864e5))), n = Math.round(ppm * months / 12), out = [];
+  for (var i = 0; i < n; i++) out.push({id: String(i + 1), type: 'PPM', due: svAddMonths(c.start, Math.round((i + 0.5) * months / n))});
+  return out;
+}
+function svDetail(s) {
+  var c = svC(s), vs = s.visits || [], h = '';
+  // visits
+  h += '<div class="card" id="st-service" style="margin-top:12px"><h3>5. Visits and service reports</h3><div class="small muted">' + esc(c.coverage || '') + ' · ' + esc(c.start || '') + ' to ' + esc(c.end || '') + ' · ' + esc(c.ppm || 0) + ' PPM visit(s) a year · response ' + esc(c.response || '–') + '</div>' +
+    (vs.length ? '<div class="tw" style="margin-top:8px"><table><thead><tr><th>Visit</th><th>Due</th><th>Done</th><th>Engineer</th><th>Service report</th><th>Signed by</th><th></th></tr></thead><tbody>' + vs.map(function (v, k) {
+      return '<tr><td>' + esc(v.type) + ' ' + esc(v.id) + (v.problem ? '<div class="small muted" style="white-space:normal">' + esc(v.problem) + '</div>' : '') + '</td><td>' + esc(v.due || '') + (v.due && !v.done && svDays(v.due) < 0 ? ' <span class="pill st-rejected">overdue</span>' : '') + '</td><td>' + esc(v.done || '') + (v.result && v.result !== 'Completed' ? '<div class="small">' + esc(v.result) + '</div>' : '') + '</td><td>' + esc(v.engineer || '') + '</td><td>' + esc(v.reportNo || '') + (v.link ? ' <a target="_blank" rel="noopener" href="' + esc(v.link) + '">Open</a>' : '') + '</td><td>' + esc(v.signedBy || '') + '</td><td style="white-space:nowrap"><button class="btn sec sm" data-vrec="' + k + '">' + (v.done ? 'Edit' : 'Record visit') + '</button> <button class="btn sec sm" data-vpdf="' + k + '">Report form</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="small">No visits yet.</p>') +
+    '<div id="vForm"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + (!vs.some(function (v) { return v.type === 'PPM'; }) && parseInt(c.ppm, 10) ? '<button class="btn" id="vPlan">Create the PPM schedule</button>' : '') + '<button class="btn sec" id="vAdd">+ Corrective visit (breakdown call)</button></div></div>';
+  // billing
+  var P = svPeriods(s);
+  h += '<div class="card" id="st-billing" style="margin-top:12px"><h3>6. Invoices (' + esc(c.billing || '') + ')</h3><div class="msg info">Invoice drafts are for checking. The official tax invoice comes from the ZATCA-compliant e-invoicing system; enter its number here.</div>' +
+    (P.length ? '<div class="tw"><table><thead><tr><th>Period</th><th style="text-align:right">Amount excl. VAT</th><th>Status</th><th></th></tr></thead><tbody>' + P.map(function (p) { var x = svInv(s, p.key);
+      return '<tr><td style="white-space:normal">' + esc(p.label) + '</td><td style="text-align:right">' + money(p.amt) + '</td><td>' + (x ? esc(x.no) + (x.zatcaNo ? ' · tax inv. ' + esc(x.zatcaNo) : '') + (x.paid ? ' · <b>paid ' + esc(x.paid) + '</b>' : x.due ? ' · due ' + esc(x.due) : '') : p.ready ? '<span class="pill st-approval">Ready to invoice</span>' : '<span class="small muted">Not yet: ' + esc(p.wait) + '</span>') + '</td><td style="white-space:nowrap">' + (x ? '<button class="btn sec sm" data-iedit="' + esc(p.key) + '">Details</button> <button class="btn teal sm" data-ipdf="' + esc(p.key) + '">PDF</button>' : p.ready ? '<button class="btn sm" data-inew="' + esc(p.key) + '">Create invoice draft</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="small">Nothing to bill yet.</p>') + '<div id="iForm"></div></div>';
+  // renewal
+  var d = c.end ? svDays(c.end) : NaN;
+  h += '<div class="card" id="st-renewal" style="margin-top:12px"><h3>7. Renewal</h3>' + (s.renewedBy ? '<div class="msg ok">Renewed as ' + esc(s.renewedBy) + '.</div>' : (isNaN(d) ? '' : '<p class="small">' + (d >= 0 ? 'The contract ends in ' + d + ' day' + (d === 1 ? '' : 's') + ' (' + esc(c.end) + ').' : 'The contract ended on ' + esc(c.end) + '.') + '</p>') + (d <= 90 ? '<button class="btn" id="vRenew">Start renewal (new sale for partner approval)</button>' : '<p class="small muted">The renewal button appears 90 days before the end date.</p>')) + '</div>';
+  return h;
+}
+function svBind(s) {
+  function v(id) { var e = $(id); return e ? e.value.trim() : ''; }
+  function save(patch, logText, msg) { return slSave(s, patch, logText).then(function () { toast(msg || 'Saved'); }, err); }
+  if ($('vPlan')) $('vPlan').onclick = function () { var sc = svSchedule(s); if (!sc.length) return toast('Check the contract dates and PPM visits per year.'); save({visits: (s.visits || []).concat(sc)}, 'PPM schedule created: ' + sc.length + ' visits.', sc.length + ' PPM visits planned'); };
+  if ($('vAdd')) $('vAdd').onclick = function () { svVisitForm(s, -1); };
+  document.querySelectorAll('[data-vrec]').forEach(function (b) { b.onclick = function () { svVisitForm(s, +b.dataset.vrec); }; });
+  document.querySelectorAll('[data-vpdf]').forEach(function (b) { b.onclick = function () { var vv = (s.visits || [])[+b.dataset.vpdf]; slPrint(Object.assign({}, s, {_visit: vv}), 'sr'); }; });
+  document.querySelectorAll('[data-inew]').forEach(function (b) { b.onclick = function () { var p = svPeriods(s).filter(function (x) { return x.key === b.dataset.inew; })[0]; if (!p) return;
+    slNo('invoice').then(function (no) { var amt = Math.round(p.amt * 100) / 100, vat = Math.round(amt * s.snap.vatPct) / 100, terms = (s.quote && s.quote.payment) || '', m = String(terms).match(/(\d+)\s*day/);
+      var x = {key: p.key, no: no, label: p.label, amount: amt, vat: vat, date: today(), terms: terms, due: m ? addDays(+m[1]) : today(), by: ME.name};
+      return save({invoices: (s.invoices || []).concat([x])}, 'Invoice draft ' + no + ' created (' + p.label + ').', 'Invoice draft ' + no + ' created'); }).catch(err); }; });
+  document.querySelectorAll('[data-ipdf]').forEach(function (b) { b.onclick = function () { var x = svInv(s, b.dataset.ipdf); if (!x) return;
+    var clone = Object.assign({}, s, {snap: {items: [{product: 'Maintenance service: ' + x.label + (s.contract ? ' (contract ' + s.contract.no + ')' : ''), qty: 1, unit: x.amount, total: x.amount}], vatPct: s.snap.vatPct}, invoice: x, delivery: null}); slPrint(clone, 'invoice'); }; });
+  document.querySelectorAll('[data-iedit]').forEach(function (b) { b.onclick = function () { var x = svInv(s, b.dataset.iedit); if (!x) return;
+    $('iForm').innerHTML = '<div class="card" style="margin-top:10px;background:#F7F9FC"><b>' + esc(x.no) + '</b> · ' + esc(x.label) + '<div class="fgrid">' + slCombo('ieT', 'Payment terms', x.terms || '', SL_PAY) + slField('ieDue', 'Due date', x.due || '', 'date') + slField('ieZ', 'Tax invoice number (e-invoicing system)', x.zatcaNo || '', 'text') + slField('ieL', 'Link to the tax invoice (https://)', x.link || '', 'text') + slField('ieP', 'Date paid', x.paid || '', 'date') + '</div><button class="btn" id="ieSave" style="margin-top:8px">Save</button></div>';
+    $('ieSave').onclick = function () { var L = (s.invoices || []).map(function (y) { return y.key === x.key ? Object.assign({}, y, {terms: v('ieT'), due: v('ieDue'), zatcaNo: v('ieZ'), link: /^https:\/\//.test(v('ieL')) ? v('ieL') : '', paid: v('ieP')}) : y; }); save({invoices: L}, 'Invoice ' + x.no + ' details changed' + (v('ieP') && !x.paid ? ', paid on ' + v('ieP') : '') + '.'); };
+  }; });
+  if ($('vRenew')) $('vRenew').onclick = function () { ask('Start a renewal of ' + s._id + '? A new sale is created with the same prices and goes to partner approval. You can update the prices from the pricing sheet first.', 'Start renewal').then(function (y) { if (!y) return;
+    slNo('sales').then(function (id) { var n = {no: id, kind: 'service', title: 'Renewal: ' + s.title, customer: s.customer || '', pricingId: s.pricingId, v: 1, snap: JSON.parse(JSON.stringify(s.snap)), proposer: myEmail(), proposerName: ME.name, created: today(), renewalOf: s._id, log: [], _by: ME.name, _at: nowIso()};
+      slLog(n, 'Renewal of ' + s._id + ' sent for partner approval.');
+      return Store.save('sales', id, n).then(function () { return slSave(s, {renewedBy: id}, 'Renewal started as ' + id + '.'); }).then(function () { slOpen = id; toast('Renewal ' + id + ' created'); render(); }); }).catch(err); }); };
+}
+function svVisitForm(s, k) {
+  var vv = k >= 0 ? (s.visits || [])[k] : {type: 'Corrective', id: 'C' + ((s.visits || []).filter(function (x) { return x.type !== 'PPM'; }).length + 1), due: today()};
+  var eng = slUniq(teamNames().concat((s.visits || []).map(function (x) { return x.engineer; })));
+  $('vForm').innerHTML = '<div class="card" style="margin-top:10px;background:#F7F9FC"><b>' + esc(vv.type) + ' visit ' + esc(vv.id) + '</b><div class="fgrid">' +
+    (vv.type !== 'PPM' ? slField('vfProb', 'Problem reported by the customer', vv.problem || '', 'text') + slField('vfDue', 'Call received', vv.due || today(), 'date') : '') +
+    slField('vfDone', 'Date of the visit (leave empty if not done yet)', vv.done || (k < 0 ? '' : today()), 'date') + slCombo('vfEng', 'Engineer', vv.engineer || '', eng) +
+    slField('vfRes', 'Result', vv.result || 'Completed', 'select', ['Completed', 'Needs spare parts', 'Not completed', 'Equipment out of service']) + slField('vfRep', 'Service report number (empty = WELABS number)', vv.reportNo || '', 'text') +
+    slCombo('vfSig', 'Signed by (customer)', vv.signedBy || '', slContactOpts(s.quote && s.quote.customer)) + slField('vfLink', 'Link to the signed report (https://)', vv.link || '', 'text') +
+    (vv.type !== 'PPM' && /Per visit/.test(svC(s).billing || '') ? slField('vfCh', 'Charge for this visit, SAR excl. VAT (0 if covered)', vv.charge || '0', 'number') : '') + '</div><button class="btn" id="vfSave" style="margin-top:8px">Save visit</button> <button class="btn sec" id="vfX">Cancel</button></div>';
+  $('vForm').scrollIntoView({behavior: 'smooth', block: 'center'});
+  $('vfX').onclick = function () { $('vForm').innerHTML = ''; };
+  $('vfSave').onclick = function () {
+    function v(id) { var e = $(id); return e ? e.value.trim() : ''; }
+    var o = Object.assign({}, vv, {done: v('vfDone'), engineer: v('vfEng'), result: v('vfRes'), signedBy: v('vfSig'), link: /^https:\/\//.test(v('vfLink')) ? v('vfLink') : ''});
+    if ($('vfProb')) { o.problem = v('vfProb'); o.due = v('vfDue'); }
+    if ($('vfCh')) { o.charge = v('vfCh'); o.billable = num(o.charge) > 0; }
+    (o.done && !v('vfRep') && !vv.reportNo ? slNo('sr') : Promise.resolve(v('vfRep') || vv.reportNo || '')).then(function (no) { o.reportNo = no;
+      var L = (s.visits || []).slice(); if (k >= 0) L[k] = o; else L.push(o);
+      return slSave(s, {visits: L}, (k >= 0 ? 'Visit ' : 'Corrective visit ') + o.id + (o.done ? ' done on ' + o.done + (o.reportNo ? ', report ' + o.reportNo : '') : ' logged') + '.').then(function () { toast('Visit saved'); });
+    }).catch(err);
+  };
+}
+
+/* ---------- partner votes (any decision) ---------- */
+var VOTE_CHOICES = [['approve', 'Approve'], ['reject', 'Reject'], ['abstain', 'Abstain']];
+var voteFilter = 'open';
+function vtLabel(c) { var x = VOTE_CHOICES.filter(function (v) { return v[0] === c; })[0]; return x ? x[1] : c; }
+function vtVoters(v) { var pe = String(v.proposerEmail || '').toLowerCase(); return HUB.partners.filter(function (p) { return p.email.toLowerCase() !== pe; }); }
+function vtBallots(v) { return rows('ballots').filter(function (b) { return b.vote === v._id; }).sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); }); }
+function vtLatest(v) { var o = {}; vtBallots(v).forEach(function (b) { o[String(b.email).toLowerCase()] = b; }); return o; }
+function vtTally(v) {
+  var L = vtLatest(v), el = vtVoters(v), c = {approve: 0, reject: 0, abstain: 0}, n = 0;
+  el.forEach(function (p) { var b = L[p.email.toLowerCase()]; if (b) { c[b.choice]++; n++; } });
+  var need = Math.floor(el.length / 2) + 1, out;
+  if (c.approve >= need) out = ['st-done', 'Approved'];
+  else if (c.reject >= need) out = ['st-rejected', 'Rejected'];
+  else if (n === el.length) out = ['st-cancelled', 'No majority'];
+  else out = ['st-approval', 'Waiting for votes'];
+  return {c: c, n: n, total: el.length, need: need, out: out, L: L};
+}
+function vtCanVote(v) { var me = myEmail(); return v.status === 'open' && vtVoters(v).some(function (p) { return p.email.toLowerCase() === me; }); }
+function vtPending() { var me = myEmail(); return rows('votes').filter(function (v) { return vtCanVote(v) && !vtLatest(v)[me]; }); }
+function vtBadge() { var b = $('nbVote'); if (!b) return; var n = ME ? vtPending().length : 0; b.textContent = n; b.classList.toggle('hidden', !n); }
+function vVotes(el) {
+  vtBadge();
+  var all = rows('votes').sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+  var F = {open: function (v) { return v.status === 'open'; }, mine: function (v) { return vtCanVote(v) && !vtLatest(v)[myEmail()]; }, closed: function (v) { return v.status !== 'open'; }, all: function () { return true; }};
+  var N = {open: 'Open', mine: 'Waiting for my vote', closed: 'Closed', all: 'All'};
+  var list = all.filter(F[voteFilter]);
+  el.innerHTML = '<div class="tools"><div class="tabs" style="margin:0">' + Object.keys(N).map(function (k) { return '<button class="tab' + (k === voteFilter ? ' on' : '') + '" data-vf="' + k + '">' + N[k] + '<span class="c">' + all.filter(F[k]).length + '</span></button>'; }).join('') + '</div><span style="flex:1"></span><button class="btn" id="vNew">+ Put a matter to vote</button></div>' +
+    '<p class="small muted" style="margin:0 0 12px">For any partner decision. The partner who puts a matter to vote does not vote on it; the other partners vote, and more than half of them decide. A vote can be changed while the matter is open, and every vote and change stays in the record with the partner\u2019s account and the time.' + (HUB.partners.length < 4 ? ' Only partners with a hub account can vote (' + HUB.partners.length + ' now).' : '') + '</p>' +
+    (list.length ? list.map(vtCard).join('') : '<div class="card empty">No votes here yet.</div>');
+  el.querySelectorAll('[data-vf]').forEach(function (b) { b.onclick = function () { voteFilter = b.dataset.vf; render(); }; });
+  $('vNew').onclick = vtNew;
+  el.querySelectorAll('[data-cast]').forEach(function (b) { b.onclick = function () { var p = b.dataset.cast.split('|'); vtCast(p[0], p[1]); }; });
+  el.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { vtClose(b.dataset.close); }; });
+  el.querySelectorAll('[data-withdraw]').forEach(function (b) { b.onclick = function () { var id = b.dataset.withdraw; ask('Withdraw this matter? Nobody has voted yet, so it will be removed.', 'Withdraw').then(function (y) { if (y) Store.del('votes', id).then(function () { toast('Withdrawn'); }, err); }); }; });
+}
+function vtCard(v) {
+  var T = vtTally(v), me = myEmail(), mine = T.L[me], isOwner = String(v.proposerEmail).toLowerCase() === me, B = vtBallots(v);
+  var rowsH = vtVoters(v).map(function (p) {
+    var b = T.L[p.email.toLowerCase()], ch = Math.max(0, B.filter(function (x) { return String(x.email).toLowerCase() === p.email.toLowerCase(); }).length - 1);
+    return '<div class="it" style="cursor:default"><div class="av" style="width:28px;height:28px;font-size:11px">' + esc(initials(p.name)) + '</div><div style="flex:1"><div class="t">' + esc(p.name) + '</div><div class="small muted">' + (b ? fmtTime(b.at) + (ch ? ' · changed ' + ch + (ch > 1 ? ' times' : ' time') : '') : 'Not voted yet') + '</div></div>' + (b ? '<span class="pill ' + (b.choice === 'approve' ? 'st-done' : b.choice === 'reject' ? 'st-rejected' : 'st-cancelled') + '">' + esc(vtLabel(b.choice)) + '</span>' : '') + '</div>';
+  }).join('');
+  var hist = B.map(function (b, i) { var prev = null; for (var j = i - 1; j >= 0; j--) if (String(B[j].email).toLowerCase() === String(b.email).toLowerCase()) { prev = B[j]; break; } return '<div class="small">' + fmtTime(b.at) + ' · <b>' + esc(b.name) + '</b> ' + (prev ? 'changed ' + esc(vtLabel(prev.choice)) + ' to ' : 'voted ') + '<b>' + esc(vtLabel(b.choice)) + '</b>' + (b.note ? ' – ' + esc(b.note) : '') + '</div>'; }).join('');
+  return '<div class="card" style="margin-bottom:14px"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px">' + esc(v.title) + '</h3><div class="small muted">Put to vote by <b>' + esc(v.proposer) + '</b> · ' + fmtTime(v.createdAt) + (v.deadline ? ' · vote by ' + esc(v.deadline) : '') + (v.status !== 'open' ? ' · closed by ' + esc(v.closedBy || '') + ' ' + fmtTime(v.closedAt) : '') + '</div></div>' +
+    '<span class="pill ' + T.out[0] + '" style="font-size:13px">' + (v.status === 'open' ? '' : 'Final: ') + esc(v.status === 'open' ? T.out[1] : (v.result || T.out[1])) + '</span></div>' +
+    (v.details ? '<p style="white-space:pre-wrap;margin:10px 0">' + esc(v.details) + '</p>' : '') + (v.link ? '<p class="small"><a target="_blank" rel="noopener" href="' + esc(v.link) + '">Supporting document</a></p>' : '') +
+    '<div class="small" style="margin:8px 0"><b>' + T.c.approve + '</b> approve · <b>' + T.c.reject + '</b> reject · <b>' + T.c.abstain + '</b> abstain · ' + T.n + ' of ' + T.total + ' voted · ' + T.need + ' needed to decide</div>' +
+    '<div class="list">' + rowsH + '</div>' +
+    (vtCanVote(v) ? '<div style="margin-top:12px"><input type="text" id="vn_' + esc(v._id) + '" maxlength="300" placeholder="Comment (optional)"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><span class="small"><b>' + (mine ? 'Your vote: ' + esc(vtLabel(mine.choice)) + '. Change to:' : 'Your vote:') + '</b></span>' + VOTE_CHOICES.filter(function (c) { return !mine || mine.choice !== c[0]; }).map(function (c) { return '<button class="btn ' + (c[0] === 'approve' ? 'teal' : c[0] === 'reject' ? 'danger' : 'sec') + ' sm" data-cast="' + esc(v._id) + '|' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div></div>' : '') +
+    (isOwner && v.status === 'open' ? '<p class="small muted" style="margin:10px 0 0">You put this matter to vote, so you do not vote on it.</p>' : '') +
+    (hist ? '<details style="margin-top:12px"><summary class="small" style="cursor:pointer">Vote record (' + B.length + ' entr' + (B.length === 1 ? 'y' : 'ies') + ')</summary><div style="margin-top:6px;display:grid;gap:4px">' + hist + '</div></details>' : '') +
+    (v.status === 'open' && (isOwner || ME.name === HUB.admin) ? '<div style="margin-top:12px;display:flex;gap:8px"><button class="btn sec sm" data-close="' + esc(v._id) + '">Close the vote</button>' + (isOwner && !B.length ? '<button class="btn danger sm" data-withdraw="' + esc(v._id) + '">Withdraw</button>' : '') + '</div>' : '') +
+    '</div>';
+}
+function vtNew() {
+  drawer('Put a matter to vote', '<label for="nvT">Matter *</label><input type="text" id="nvT" maxlength="200" placeholder="e.g. Approve Sateri Group as fume hood supplier"><label for="nvD">Details</label><textarea id="nvD" maxlength="5000" placeholder="Background, options, amounts"></textarea><label for="nvLk">Link to a supporting document (optional)</label><input type="text" id="nvLk" placeholder="https://"><label for="nvL">Vote by (optional)</label><input type="date" id="nvL"><p class="small muted" style="margin-top:10px">You will not vote on this matter. The other partners vote; more than half of them decide.</p>',
+    '<button class="btn" id="nvGo">Put to vote</button><button class="btn sec" id="nvX">Cancel</button>');
+  $('nvX').onclick = closeDrawer;
+  $('nvGo').onclick = function () {
+    var ti = $('nvT').value.trim(); if (!ti) return toast('Please write the matter to vote on.');
+    var lk = $('nvLk').value.trim();
+    var o = {title: ti.slice(0, 200), details: $('nvD').value.trim().slice(0, 5000), link: /^https:\/\//.test(lk) ? lk.slice(0, 500) : '', deadline: $('nvL').value, proposer: ME.name, proposerEmail: myEmail(), createdAt: nowIso(), status: 'open'};
+    this.disabled = true;
+    Store.add('votes', o).then(function () { closeDrawer(); voteFilter = 'open'; toast('Matter put to vote'); }, err);
+  };
+}
+function vtCast(id, choice) {
+  var v = CACHE.votes[id]; if (!v || !vtCanVote(v)) return;
+  var cur = vtLatest(v)[myEmail()], noteEl = $('vn_' + id), note = noteEl ? noteEl.value.trim().slice(0, 300) : '';
+  ask(cur ? 'Change your vote from ' + vtLabel(cur.choice) + ' to ' + vtLabel(choice) + '? Your earlier vote stays in the record.' : 'Vote ' + vtLabel(choice) + ' as ' + ME.name + '? It is recorded with your account and the time.', cur ? 'Change vote' : 'Vote').then(function (y) {
+    if (!y) return;
+    var at = nowIso(), bid = id + '_' + myEmail() + '_' + Date.now();
+    Store.save('ballots', bid, {vote: id, email: myEmail(), name: ME.name, choice: choice, note: note, at: at}).then(function () { toast('Vote recorded: ' + vtLabel(choice)); render(); }, err);
+  });
+}
+function vtClose(id) {
+  var v = CACHE.votes[id]; if (!v) return; var T = vtTally(v);
+  ask('Close this vote? The result is final: ' + T.out[1] + ' (' + T.c.approve + ' approve, ' + T.c.reject + ' reject, ' + T.c.abstain + ' abstain). Nobody can vote after this.', 'Close vote').then(function (y) {
+    if (!y) return; var o = Object.assign({}, v); delete o._id; o.status = 'closed'; o.closedAt = nowIso(); o.closedBy = ME.name; o.result = T.out[1];
+    Store.save('votes', id, o).then(function () { toast('Vote closed'); }, err);
+  });
 }
 
 /* ---------- add supplier / catalogue ---------- */
